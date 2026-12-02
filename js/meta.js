@@ -10,6 +10,7 @@
   const STAT_NAMES = ['HP', 'Attack', 'Defense', 'Special Attack', 'Special Defense', 'Speed'];
 
   const A = { index: null, got: {}, wait: {} };
+  const B = {}; // borrowed usage stats for regulations that don't have their own yet
   const TOUR = { wait: {} }; // tournament usage per format, worked out on the page from saved team sheets
   const M = (VL.meta = {
     data: null,
@@ -23,7 +24,19 @@
       const ids = bo3 ? [fid + 'bo3', fid] : [fid, fid + 'bo3'];
       for (const id of ids) { const e = this.lookup(id); if (e) return e; }
       for (const id of ids) if (this.has(id)) { this.load(id); break; }
-      return null;
+      return this.borrow(fid);
+    },
+    // A regulation that just started has no usage stats yet (Smogon publishes them monthly). Until it does,
+    // use the newest current format of the same game and style that has them, marked so pages can say so.
+    borrow(fid) {
+      const D = VL.D; if (!D || !D.dex || !this.data) return null;
+      const f = D.dex.formats.find(x => x.id === fid); if (!f || !f.current) return null;
+      if (B[fid] !== undefined) return B[fid];
+      const fam = (x) => String(x.mod || '').replace(/reg.*$/, '') + '|' + x.doubles + '|' + x.gen;
+      const c = D.dex.formats.filter(x => x.id !== fid && fam(x) === fam(f) && this.data.formats[x.id])
+        .sort((a, b) => String(this.data.formats[b.id].month || '').localeCompare(String(this.data.formats[a.id].month || '')))[0];
+      B[fid] = c ? { ...this.data.formats[c.id], borrowed: { id: c.id, name: c.name, for: f.name } } : null;
+      return B[fid];
     },
     // the same, but waits for a finished format's file to download (the first ask for one otherwise finds nothing)
     async ensure(fid, bo3) {
@@ -125,6 +138,9 @@
     } else {
     const url = e.archived ? `https://www.smogon.com/stats/${e.month}/` : (M.data && M.data.source && M.data.source.url) || 'https://www.smogon.com/stats/';
     $('mt-src').innerHTML = `From <a href="${esc(url)}" target="_blank" rel="noopener">Smogon's usage statistics</a> for ${esc(month)}: ${e.battles.toLocaleString()} battles on Pokémon Showdown's ${e.bo3 ? 'best-of-3' : 'ladder'}, players rated ${e.rating ? e.rating + ' and up' : 'at any rating'}. ${e.archived ? 'This format has finished, so these are the numbers from its busiest month on Showdown.' : 'Showdown play is a close guide to the in-game ladder, not an exact copy.'}`;
+    // the regulation you play just started: say these are the previous one's numbers until its own come out
+    const cur = VL.curFormatId ? VL.curFormatId() : ''; const bw = !fromEvents && cur && !M.lookup(cur) && !M.lookup(cur + 'bo3') ? M.borrow(cur) : null;
+    if (bw && bw.borrowed.id === id.replace(/bo3$/, '')) $('mt-src').insertAdjacentHTML('afterbegin', `<b>${esc(bw.borrowed.for)} just started, so there are no usage stats for it yet.</b> Smogon publishes them once a month, and they show up here by themselves. Until then, the whole app uses these ${esc(bw.borrowed.name)} numbers. `);
     }
     const q = $('mt-q').value.trim().toLowerCase();
     const max = e.mons[0] ? e.mons[0].u : 1;

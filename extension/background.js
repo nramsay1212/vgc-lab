@@ -10,7 +10,14 @@ const TAGS_S = [['preview', 'Wrong bring-3 or lead'], ['speed', 'Misjudged speed
 const isDoubles = (fmt) => /vgc|doubles/.test(fmt);
 const toId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 // your format, or its best-of-3 version ([Gen 9 Champions] VGC 2026 Reg M-C (Bo3) is ...regmcbo3)
-const fmtOk = (id, f) => !!id && (id.startsWith(f + '-') || id.startsWith(f + 'bo3-'));
+// Your format, its best-of-3 version, and any other regulation of the same game: when Reg M-D replaces
+// Reg M-C (or a 2027 season starts), its games still come in without changing the setting.
+const family = (x) => String(x).replace(/bo3$/, '').replace(/(\d{4})?reg[a-z0-9]+$/, '');
+const fmtOk = (id, f) => {
+  const m = String(id || '').match(/^([a-z0-9]+)-\d+$/); if (!m) return false;
+  const x = m[1].replace(/bo3$/, '');
+  return x === f || (family(f) !== f && family(x) === family(f));
+};
 const PLANS = [['same', 'Same plan'], ['lead', 'Change my lead'], ['bring', 'Change who I bring'], ['target', 'Change who I target or play around']];
 
 // Showdown writes "Game 2 of a best-of-3" into each game of a set, with a link to the set's own room.

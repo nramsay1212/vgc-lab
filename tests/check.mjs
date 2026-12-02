@@ -26,12 +26,12 @@ const BASE = `http://127.0.0.1:${server.address().port}/`;
 const TEAM = ['Incineroar @ Sitrus Berry\nAbility: Intimidate\nLevel: 50\n- Fake Out\n- Flare Blitz\n- Parting Shot\n- Protect',
   'Garchomp @ Life Orb\nAbility: Rough Skin\nLevel: 50\n- Earthquake\n- Dragon Claw\n- Rock Slide\n- Protect',
   'Sylveon @ Choice Specs\nAbility: Pixilate\nLevel: 50\n- Hyper Voice\n- Moonblast\n- Shadow Ball\n- Quick Attack',
-  'Amoonguss @ Rocky Helmet\nAbility: Regenerator\nLevel: 50\n- Spore\n- Rage Powder\n- Pollen Puff\n- Protect',
+  'Sinistcha @ Rocky Helmet\nAbility: Hospitality\nLevel: 50\n- Matcha Gotcha\n- Rage Powder\n- Trick Room\n- Protect',
   'Kingambit @ Black Glasses\nAbility: Defiant\nLevel: 50\n- Kowtow Cleave\n- Sucker Punch\n- Iron Head\n- Protect',
   'Gholdengo @ Leftovers\nAbility: Good as Gold\nLevel: 50\n- Make It Rain\n- Shadow Ball\n- Nasty Plot\n- Protect'].join('\n\n');
 const LOG = (me = 'TestPlayer', win = true) => ['|player|p1|Rival|1|1500', `|player|p2|${me}|2|1500`, '|gametype|doubles', '|tier|[Gen 9 Champions] VGC 2026 Reg M-C', '|rated|',
   ...['Rillaboom', 'Pelipper', 'Archaludon', 'Sneasler', 'Basculegion', 'Dragonite'].map(m => `|poke|p1|${m}, L50|`),
-  ...['Incineroar', 'Garchomp', 'Sylveon', 'Amoonguss', 'Kingambit', 'Gholdengo'].map(m => `|poke|p2|${m}, L50|`),
+  ...['Incineroar', 'Garchomp', 'Sylveon', 'Sinistcha', 'Kingambit', 'Gholdengo'].map(m => `|poke|p2|${m}, L50|`),
   '|start', '|switch|p1a: Rillaboom|Rillaboom, L50|100/100', '|switch|p1b: Pelipper|Pelipper, L50|100/100', '|switch|p2a: Incineroar|Incineroar, L50|100/100', '|switch|p2b: Garchomp|Garchomp, L50|100/100',
   '|turn|1', '|move|p2a: Incineroar|Fake Out|p1a: Rillaboom', '|-damage|p1a: Rillaboom|90/100', '|turn|2', '|faint|p1a: Rillaboom', '|turn|3', `|win|${win ? me : 'Rival'}`].join('\n');
 

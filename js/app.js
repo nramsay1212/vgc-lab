@@ -34,7 +34,27 @@
   VL.curFormatId = curFormatId;
   // A team belongs to the format it was built for: pickers only offer teams for the format in use
   // (a team saved before teams had a format goes anywhere).
-  VL.teamFits = (t, fid) => !!t && (!t.fmt || !fid || t.fmt === fid || String(fid).startsWith('custom:'));
+  // A team fits a format when every Pokémon and held item on it is legal there: an M-C team carries over into
+  // M-D when M-D allows them all, and stays out of VGC 2022.
+  const FIT = new Map();
+  VL.teamFits = (t, fid) => {
+    if (!t) return false;
+    if (!t.fmt || !fid || t.fmt === fid || String(fid).startsWith('custom:') || !D.dex) return true;
+    const f = D.dex.formats.find(x => x.id === fid); if (!f || !f.species) return true;
+    const key = fid + '|' + t.paste;
+    if (!FIT.has(key)) {
+      const sp = new Set(f.species), items = f.items ? new Set(f.items) : null; let ok = !!String(t.paste || '').trim();
+      for (const block of String(t.paste || '').split(/\n\s*\n/)) {
+        const head = block.trim().split('\n')[0]; if (!head) continue;
+        const [who, item] = head.split(' @ ');
+        const m = who.replace(/\s*\((M|F)\)\s*$/, '').match(/\(([^()]+)\)\s*$/);
+        const i = D.find((m ? m[1] : who.replace(/\s*\((M|F)\)\s*$/, '')).trim());
+        if (i < 0 || !sp.has(i) || (item && items && !items.has(item.trim().toLowerCase().replace(/[^a-z0-9]/g, '')))) { ok = false; break; }
+      }
+      FIT.set(key, ok);
+    }
+    return FIT.get(key);
+  };
   // which play style a format belongs to (used to sort older records that don't say)
   VL.styleOfFmt = (fid) => { if (!fid || !D.dex || String(fid).startsWith('custom:')) return null; const f = D.dex.formats.find(x => x.id === fid); return f ? (f.doubles ? 'doubles' : 'singles') : null; };
   // focus, season goal and best rank are kept per play style
@@ -254,7 +274,13 @@
   function scoped() {
     const s = $('rv-scope').value; const m = ($('rv-mode') || {}).value || 'climb';
     const g = games().filter(x => (m === 'all' || (m === 'test' ? isTest(x) : !isTest(x))) && teamOk(x));
-    if (s === 'cur') return g.filter(x => x.fmt === curFormatId());
+    if (s === 'cur') {
+      const now = g.filter(x => x.fmt === curFormatId()); scoped.from = null;
+      if (now.length || !g.length) return now;
+      // no games in your format yet (a regulation that just started): show the format you played last until you do
+      const last = g.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0))[0].fmt; scoped.from = last;
+      return g.filter(x => x.fmt === last);
+    }
     if (s === '30') { const cut = Date.now() - 30 * 864e5; return g.filter(x => (x.ts || 0) >= cut); }
     if (s.startsWith('f:')) return g.filter(x => x.fmt === s.slice(2));
     return g;
@@ -318,6 +344,9 @@
   function renderReview() {
     fillTeamPick(); fillScope();
     const list = scoped();
+    const from = $('rv-scope').value === 'cur' ? scoped.from : null;
+    let note = $('rv-fromnote'); if (!note) { note = document.createElement('p'); note.id = 'rv-fromnote'; note.className = 'sub'; $('rv-tiles').before(note); }
+    note.hidden = !from; note.textContent = from ? `No ${fmtName(curFormatId())} games yet, so this shows your ${fmtName(from)} games. It switches over by itself after your first ${fmtName(curFormatId())} game.` : '';
     const n = list.length, w = list.filter(x => x.result === 'W').length;
     const last20 = list.slice(0, 20), w20 = last20.filter(x => x.result === 'W').length;
     const losses = list.filter(x => x.result === 'L'); const tagged = losses.filter(x => (x.tags || []).length).length;
