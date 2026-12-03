@@ -1152,3 +1152,4 @@ input[type=search]::-webkit-search-cancel-button{filter:invert(.6)}
 .sh-timed-res.out{border-left-color:var(--loss)}
 .lf-setinfo{margin:-2px 0 10px}.lf-setinfo b{color:var(--text)}
 #rv-sets>p.sub{margin:12px 0 6px}
+.td-teams{display:flex;flex-direction:column;gap:6px}.td-team{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:center}.td-team-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.td-team .num{font-weight:600}.td-strip.sm i{width:round(9px, var(--dp,1px));height:round(9px, var(--dp,1px))}.td-strip.sm{gap:round(2px, var(--dp,1px));flex-wrap:nowrap}

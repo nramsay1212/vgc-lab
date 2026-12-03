@@ -205,8 +205,10 @@
   function recordPill() {
     if (!T.id) return '';
     const g = store().list('games').filter(x => x.team === T.id); if (!g.length) return '';
-    const w = g.filter(x => x.result === 'W').length;
-    return `<span class="pill ${w * 2 >= g.length ? 'w' : 'l'}">${w}–${g.length - w} in your log</span>`;
+    // climb and testing games counted apart, so testing a team doesn't blur its real record
+    const pill = (list, label) => { if (!list.length) return ''; const w = list.filter(x => x.result === 'W').length; return `<span class="pill ${w * 2 >= list.length ? 'w' : 'l'}">${w}–${list.length - w} ${label}</span>`; };
+    const test = g.filter(x => VL.isTestGame && VL.isTestGame(x));
+    return pill(g.filter(x => !test.includes(x)), 'climb') + pill(test, 'testing');
   }
   // ---------- the format's team rules ----------
   // Restricted legendaries, and how many each format allows (formats not listed allow none or ban them outright).

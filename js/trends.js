@@ -52,6 +52,24 @@
       cards.push(`<div class="card td-card td-results"><div class="card-head"><h3>Your results</h3></div><p class="sub">Once you log a few games, this shows your win rate, streaks, rating line, the mistakes costing you the most and the Pokémon you keep losing to.</p><div class="row"><a class="btn small" href="#log">Log a game</a></div></div>`);
     }
 
+    // ---- testing: the same kind of overview, kept apart from the climb, with a record for each team ----
+    const tAll = store.list('games').filter(x => VL.isTestGame && VL.isTestGame(x)).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    if (tAll.length) {
+      const tg = tAll.filter(x => x.fmt === fid); const tuse = tg.length ? tg : tAll; const tscope = tg.length ? VL.fmtName(fid) : 'all formats';
+      const last = tuse.slice(0, 20); const w = last.filter(x => x.result === 'W').length;
+      const tname = Object.fromEntries(store.list('teams').map(t => [t.id, t.name || 'Untitled team']));
+      const by = {}; for (const x of tuse) { const k = x.team || ''; (by[k] ||= { w: 0, l: 0, last: [], ts: 0 }); by[k][x.result === 'W' ? 'w' : 'l']++; if (by[k].last.length < 8) by[k].last.push(x.result); by[k].ts = Math.max(by[k].ts, x.ts || 0); }
+      const rows = Object.entries(by).sort((a, b) => b[1].ts - a[1].ts).slice(0, 5).map(([k, v]) => {
+        const n = v.w + v.l; const nm = k ? (tname[k] || 'A deleted team') : 'No saved team matched';
+        return `<div class="td-team"><span class="td-team-n">${k && tname[k] ? `<a href="#teams" data-tdteam="${esc(k)}">${esc(nm)}</a>` : `<span class="sub">${esc(nm)}</span>`}</span><span class="td-strip sm">${v.last.map(r => `<i class="${r === 'W' ? 'w' : 'l'}"></i>`).join('')}</span><span class="num">${v.w}–${v.l}</span><span class="sub">${pct(v.w, n)}%</span></div>`;
+      }).join('');
+      cards.push(`<div class="card td-card td-testing"><div class="card-head"><h3>Testing</h3><a class="sub" href="#review" data-rvmode="test">${esc(tscope)} · Review</a></div>
+        <div class="td-big"><span class="num">${pct(w, last.length)}%</span><span class="sub">win rate over your last ${last.length} testing game${last.length === 1 ? '' : 's'} (${w}–${last.length - w})</span></div>
+        <div class="td-strip" aria-label="Most recent testing results, newest first">${last.map(x => `<i class="${x.result === 'W' ? 'w' : 'l'}" title="${x.result === 'W' ? 'Win' : 'Loss'}${x.day ? ' · ' + esc(x.day) : ''}${x.team && tname[x.team] ? ' · ' + esc(tname[x.team]) : ''}"></i>`).join('')}</div>
+        <div class="section-label">By team</div><div class="td-teams">${rows}</div>
+        <p class="sub" style="margin:6px 0 0">Kept apart from your climb: these don't change your record or rating line.</p></div>`);
+    }
+
     // ---- knowledge ----
     const hist = store.list('ratinghist').sort((a, b) => (a.t || 0) - (b.t || 0));
     const tests = store.list('tests').sort((a, b) => (b.ts || 0) - (a.ts || 0));
@@ -89,6 +107,13 @@
     if (bits.length) cards.push(`<div class="card td-card td-now"><div class="card-head"><h3>The game right now</h3><a class="sub" href="#news">News${VL.news && VL.news.unread() ? ' <span class="pill w">new</span>' : ''}</a></div>${bits.join('')}</div>`);
 
     root.innerHTML = `<div class="td-grid">${cards.join('')}</div>`;
+    if (!root.dataset.bound) {
+      root.dataset.bound = '1';
+      root.addEventListener('click', (e) => {
+        const rv = e.target.closest('[data-rvmode]'); if (rv) { const m = document.getElementById('rv-mode'); if (m && m.value !== rv.dataset.rvmode) { m.value = rv.dataset.rvmode; m.dispatchEvent(new Event('change')); } }
+        const tm = e.target.closest('[data-tdteam]'); if (tm && VL.builder) VL.builder.open(tm.dataset.tdteam);
+      });
+    }
   }
   VL.trends = { render };
   VL.onNews = () => { if (VL.D && VL.D.dex) render(); };
