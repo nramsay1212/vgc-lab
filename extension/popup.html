@@ -23,6 +23,7 @@
   .switch input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
   h2 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--sub); margin:2px 0 6px; }
   .game { display:flex; align-items:center; gap:8px; padding:5px 0; }
+  .seen { padding:5px 0; border-top:1px solid #2b2c33; font-size:12px; } .seen:first-child { border-top:0; } .seen .who { color:#ececef; }
   .pill { font-weight:700; font-size:11px; padding:1px 6px; border-radius:4px; color:#fff; }
   .pill.W { background:var(--win); } .pill.L { background:var(--loss); }
   .game .who { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -40,13 +41,17 @@
   <div class="row"><label for="practice">Other challenges and tournaments<div class="sub">Single games off the ladder. The same player again within 30 minutes counts as the next game of a set</div></label><span class="switch"><input type="checkbox" id="practice"><span></span></span></div>
   <div class="row"><label for="askAfter">Ask after each game<div class="sub">On Showdown: their style, what went wrong, who stayed in the back</div></label><span class="switch"><input type="checkbox" id="askAfter"><span></span></span></div>
   <div class="row"><label for="headsUp">Opponent heads-up<div class="sub">At team preview, what a player you've met before brought last time</div></label><span class="switch"><input type="checkbox" id="headsUp"><span></span></span></div>
-  <div style="padding-top:6px"><label for="format" class="sub">Format (from the battle address on Showdown). New regulations of the same game, like Reg M-D after M-C, are followed by themselves</label><input type="text" id="format" spellcheck="false"></div>
+  <p class="sub" style="padding-top:6px">Every Showdown format is sent: VGC, Battle Stadium, OU, Random Battles and the rest. VGC Lab files each game under its own format.</p>
 </section>
 <section>
   <h2>Recent games</h2>
   <div id="recent" class="sub">None yet. Finish a ladder game and it shows up here.</div>
 </section>
-<footer class="sub">Only rated ladder games you played in that format. Each game goes once. <a href="https://nramsay1212.github.io/vgc-lab/#log" target="_blank" rel="noopener">Open VGC Lab</a></footer>
+<section>
+  <h2>What the extension saw</h2>
+  <div id="seen" class="sub">No finished battles seen yet. If you just finished one, reload Showdown and check that you're logged in.</div>
+</section>
+<footer class="sub">Rated ladder games you played, in any format, plus best-of-3 sets. Each game goes once. <a href="https://nramsay1212.github.io/vgc-lab/#log" target="_blank" rel="noopener">Open VGC Lab</a></footer>
 <script src="popup.js"></script>
 </body>
 </html>

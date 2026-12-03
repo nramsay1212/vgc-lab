@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "VGC Lab: Showdown games",
-  "version": "1.4.0",
-  "description": "Sends your finished Showdown ladder games to Toxicroak VGC Lab automatically.",
+  "version": "1.5.0",
+  "description": "Sends your finished Showdown games, in every format, to Toxicroak VGC Lab automatically.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_title": "VGC Lab: Showdown games", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
   "background": { "service_worker": "background.js" },

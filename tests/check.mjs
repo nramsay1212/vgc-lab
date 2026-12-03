@@ -138,6 +138,12 @@ await check('Game from the Showdown extension', async (page) => {
   const h3 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9championsvgc2026regmcbo3-98', me: 'TestPlayer', log: l })), bo3);
   await page.evaluate((x) => { location.hash = 'import=' + x; }, h3); await page.waitForTimeout(1500);
   const g3 = await page.evaluate(() => VL.store.list('games').find(g => g.battle === 'gen9championsvgc2026regmcbo3-98'));
+  // a format the app has no data for is filed under its own name and play style
+  const ou = LOG().replace('|gametype|doubles', '|gametype|singles').replace('[Gen 9 Champions] VGC 2026 Reg M-C', '[Gen 9] OU');
+  const h4 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9ou-97', me: 'TestPlayer', log: l })), ou);
+  await page.evaluate((x) => { location.hash = 'import=' + x; }, h4); await page.waitForTimeout(1500);
+  const g4 = await page.evaluate(() => VL.store.listAll('games').find(g => g.battle === 'gen9ou-97'));
+  expect(g4 && g4.fmt === 'custom:Gen 9 OU' && g4.style === 'singles', 'a Gen 9 OU game was not filed under its own format');
   expect(g3 && g3.set === 'bo3-gen9championsvgc2026regmcbo3-55' && g3.setGame === 2 && g3.fmt === 'gen9championsvgc2026regmc', 'a best-of-3 game did not join its set');
 });
 

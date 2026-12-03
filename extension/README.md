@@ -26,7 +26,8 @@ VGC Lab logs it as a climb game, tagged with the saved team that matches your si
 - **Ask after each game**: the box above. Turn it off if you'd rather not be asked.
 - **Best-of-3 sets** (on): every game of a Showdown best-of-3 set is sent (ladder, tournament or challenge), even with Losses only on, grouped into one set in VGC Lab. After game 1 or 2 the box also asks your plan for the next game, and at the next game's team preview a box shows the score, that plan, and what they led, brought and Mega Evolved in the earlier games.
 - **Other challenges and tournaments** (off): single games off the ladder, such as a tournament where each game is its own challenge. Games against the same player within 30 minutes are grouped as a set.
-- **Format**: the format in the battle's address. New regulations of the same game (Reg M-D after M-C, a 2027 season) are followed by themselves, so you don't need to change it.
+- **Formats**: every Showdown format is sent. VGC Lab files VGC and Battle Stadium games under their regulation, and any other format (OU, Random Battle…) under its own name.
+- **What the extension saw**: the last few finished battles and what happened to each, so a game that didn't come in says why.
 - **Send again**: sends a recent game again (VGC Lab skips it if it already has it).
 
 ## Updating

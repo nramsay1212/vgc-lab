@@ -7,17 +7,10 @@ const DEFAULTS = { enabled: true, lossesOnly: false, format: 'gen9championsvgc20
 const ARCHS = ['Tailwind offense', 'Trick Room', 'Sun', 'Rain', 'Sand', 'Snow', 'Terrain', 'Balance', 'Hyper offense', 'Other'];
 const TAGS_D = [['preview', 'Wrong bring or lead'], ['speed', 'Misjudged speed, Trick Room or Tailwind turns'], ['calc', 'Misjudged damage'], ['overpredict', 'Over-predicted (Protect, switch)'], ['predictable', 'Played too predictable'], ['mega', 'Gimmick timing (Mega, Tera, etc.)'], ['wincon', 'Traded away my win condition'], ['endgame', 'Endgame miscount'], ['info', 'Missed an item/ability reveal'], ['knowledge', 'Didn\'t know a mechanic or interaction'], ['tilt', 'Autopilot or tilt'], ['luck', 'Bad luck (critical hit, miss, speed tie)'], ['matchup', 'Bad team matchup']];
 const TAGS_S = [['preview', 'Wrong bring-3 or lead'], ['speed', 'Misjudged speed or priority'], ['calc', 'Misjudged damage'], ['switch', 'Bad switch-in or lost momentum'], ['setup', 'Let them set up, or set up at the wrong time'], ['hazards', 'Hazards or chip damage'], ['overpredict', 'Over-predicted (switch, Protect)'], ['predictable', 'Played too predictable'], ['mega', 'Gimmick timing (Mega, Tera, etc.)'], ['wincon', 'Traded away my win condition'], ['endgame', 'Endgame miscount'], ['info', 'Missed an item/ability reveal'], ['knowledge', 'Didn\'t know a mechanic or interaction'], ['tilt', 'Autopilot or tilt'], ['luck', 'Bad luck (critical hit, miss, speed tie)'], ['matchup', 'Bad team matchup']];
-const isDoubles = (fmt) => /vgc|doubles/.test(fmt);
 const toId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 // your format, or its best-of-3 version ([Gen 9 Champions] VGC 2026 Reg M-C (Bo3) is ...regmcbo3)
-// Your format, its best-of-3 version, and any other regulation of the same game: when Reg M-D replaces
-// Reg M-C (or a 2027 season starts), its games still come in without changing the setting.
-const family = (x) => String(x).replace(/bo3$/, '').replace(/(\d{4})?reg[a-z0-9]+$/, '');
-const fmtOk = (id, f) => {
-  const m = String(id || '').match(/^([a-z0-9]+)-\d+$/); if (!m) return false;
-  const x = m[1].replace(/bo3$/, '');
-  return x === f || (family(f) !== f && family(x) === family(f));
-};
+// Every Showdown format is sent; VGC Lab files each game under its own format (VGC, BSS, OU, Random Battle…).
+// "Format" is kept only for older settings and no longer limits anything.
 const PLANS = [['same', 'Same plan'], ['lead', 'Change my lead'], ['bring', 'Change who I bring'], ['target', 'Change who I target or play around']];
 
 // Showdown writes "Game 2 of a best-of-3" into each game of a set, with a link to the set's own room.
@@ -33,7 +26,7 @@ const getSettings = async () => ({ ...DEFAULTS, ...(await chrome.storage.sync.ge
 const battleId = (room) => { const m = String(room).replace(/^battle-/, '').match(/^([a-z0-9]+-\d+)/); return m ? m[1] : ''; };
 
 function readBattle(log, me) {
-  const players = {}; const preview = { p1: [], p2: [] }; let winner = null, rated = null, turn = 0;
+  const players = {}; const preview = { p1: [], p2: [] }; let winner = null, rated = null, turn = 0, tier = '', doubles = false, bring = 0;
   const seen = { p1: [], p2: [] }, leads = { p1: [], p2: [] }, gim = { p1: [], p2: [] };
   const sp = (s) => String(s || '').split(',')[0].replace(/-\*$/, '').replace(/-Mega(-[XYZ])?$/, '');
   for (const line of log.split('\n')) {
@@ -43,13 +36,16 @@ function readBattle(log, me) {
     else if (f[1] === 'win') winner = f[2] || '';
     else if (f[1] === 'tie') winner = '';
     else if (f[1] === 'rated') rated = f[2] || '';
+    else if (f[1] === 'tier') tier = f[2] || '';
+    else if (f[1] === 'gametype') doubles = f[2] === 'doubles';
+    else if (f[1] === 'teampreview') bring = +f[2] || 0;
     else if (f[1] === 'turn') turn = +f[2] || turn;
     else if (f[1] === '-mega' || f[1] === '-terastallize') { const s = (f[2] || '').slice(0, 2); const n = String(f[2] || '').replace(/^p\d[a-z]?: /, ''); if (gim[s]) gim[s].push(f[1] === '-mega' ? `${n} Mega Evolved` : `${n} used Tera ${f[3] || ''}`.trim()); }
     else if (f[1] === 'switch' || f[1] === 'drag') { const s = (f[2] || '').slice(0, 2); const n = sp(f[3]); if (!seen[s]) continue; if (!seen[s].includes(n)) seen[s].push(n); if (turn === 0 && !leads[s].includes(n)) leads[s].push(n); }
   }
   const side = Object.keys(players).find(k => toId(players[k]) === toId(me));
   const opp = side === 'p1' ? 'p2' : 'p1';
-  return { side, rated, turns: turn, result: winner === null ? null : winner === '' ? 'T' : toId(winner) === toId(me) ? 'W' : 'L', theirs: side ? preview[opp] : [], oppName: side ? players[opp] : '', oppLeads: side ? leads[opp] : [], oppBrought: side ? seen[opp] : [], mine: side ? preview[side] : [], mySeen: side ? seen[side] : [], myLeads: side ? leads[side] : [], oppGim: side ? gim[opp] : [] };
+  return { side, rated, turns: turn, result: winner === null ? null : winner === '' ? 'T' : toId(winner) === toId(me) ? 'W' : 'L', theirs: side ? preview[opp] : [], oppName: side ? players[opp] : '', oppLeads: side ? leads[opp] : [], oppBrought: side ? seen[opp] : [], mine: side ? preview[side] : [], mySeen: side ? seen[side] : [], tier, doubles, bring, players, myLeads: side ? leads[side] : [], oppGim: side ? gim[opp] : [] };
 }
 
 // ---------- opponent history, for the heads-up at team preview ----------
@@ -66,7 +62,7 @@ async function rememberOpponent(id, b) {
 }
 async function lookupOpponent({ room, me, log }) {
   const s = await getSettings();
-  const id = battleId(room); if (!fmtOk(id, toId(s.format))) return null;
+  const id = battleId(room); if (!id) return null;
   const b = readBattle(log, me); if (!b.side || !b.oppName) return null;
   // the next game of a set: the score, what they did last game and the plan you made
   if (s.sets || s.practice) {
@@ -152,9 +148,10 @@ function stayedBack(b) {
 }
 
 // the questions to ask on Showdown once the game is sent
-async function askFor(id, me, log, b, fmt, set) {
-  const doubles = isDoubles(fmt); const bring = doubles ? 4 : 3;
-  const left = stayedBack(b); const missing = Math.max(0, bring - b.mySeen.length);
+async function askFor(id, me, log, b, set) {
+  // which of your Pokémon stayed in the back only means something when you bring fewer than six (VGC 4, BSS 3)
+  const doubles = b.doubles; const bring = b.bring && b.bring < 6 ? b.bring : 0;
+  const left = bring ? stayedBack(b) : []; const missing = bring ? Math.max(0, bring - b.mySeen.length) : 0;
   // keep the log for a little while, so your answers can go with it (the background script can be stopped between games)
   const { pend = {} } = await chrome.storage.session.get('pend');
   pend[id] = { me, log, back: left, t: Date.now(), set: set ? { key: set.key, n: set.n, of: set.of } : null };
@@ -163,22 +160,32 @@ async function askFor(id, me, log, b, fmt, set) {
   return { ask: true, id, result: b.result, oppName: b.oppName, archs: ARCHS, tags: b.result === 'L' ? (doubles ? TAGS_D : TAGS_S) : [], back: missing && left.length ? left : [], bring, pick: Math.min(missing, left.length), set: set ? { n: set.n, of: set.of, w: set.w, l: set.l, decided: set.decided } : null, plans: set && !set.decided ? PLANS : [] };
 }
 
+// What happened to each finished battle, shown in the menu, so a game that didn't come in says why.
+async function saw(id, b, what) {
+  const { seen = [] } = await chrome.storage.local.get('seen');
+  const list = seen.filter(x => x.id !== id); list.unshift({ id, t: Date.now(), tier: (b && b.tier) || id.replace(/-\d+$/, ''), result: b && b.result, what });
+  await chrome.storage.local.set({ seen: list.slice(0, 8) });
+}
+
 async function onBattle({ room, me, log }, reply = () => {}) {
   const s = await getSettings();
-  const id = battleId(room);
-  if (!fmtOk(id, toId(s.format))) return reply(null); // only the format you picked (or its best-of-3 version)
+  const id = battleId(room); if (!id) return reply(null);
   const b = readBattle(log, me);
-  if (!b.side) return reply(null); // you were watching, not playing
+  if (!b.side) { // you were watching, not playing (or Showdown hadn't told the extension your name)
+    const names = Object.values(b.players || {}).join(' vs ');
+    await saw(id, b, me ? `Not sent: you (${me}) weren't one of the players (${names})` : `Not sent: couldn't tell which player you were (${names}). Reload Showdown and log in before your next game.`);
+    return reply(null);
+  }
   if (s.headsUp) await rememberOpponent(id, b); // for the heads-up: every game you played, even with sending off
-  if (b.result !== 'W' && b.result !== 'L') return reply(null); // ties and unfinished games
+  if (b.result !== 'W' && b.result !== 'L') { await saw(id, b, 'Not sent: a tie or unfinished game'); return reply(null); }
   const ladder = b.rated !== null && !/tournament/i.test(b.rated);
   // a game of a best-of-3 set (Showdown marks those), or a practice game grouped by opponent and time
   let set = readSet(log);
-  if (set && !s.sets) return reply(null);
-  if (!set && !ladder) { if (!s.practice) return reply(null); set = autoSet(await getSets(), b, id, true); } // challenges and tournaments: only if you turned them on
+  if (set && !s.sets) { await saw(id, b, 'Not sent: a best-of-3 game, and Best-of-3 sets is off'); return reply(null); }
+  if (!set && !ladder) { if (!s.practice) { await saw(id, b, 'Not sent: not a ladder game (turn on Other challenges and tournaments to send these)'); return reply(null); } set = autoSet(await getSets(), b, id, true); } // challenges and tournaments: only if you turned them on
   let st = null;
   if (set) { const { sent = [] } = await chrome.storage.local.get('sent'); if (!sent.includes(id)) st = { ...set, ...(await recordSet(set, id, b)) }; }
-  if (!s.enabled) return reply(null);
+  if (!s.enabled) { await saw(id, b, 'Not sent: Send my games to VGC Lab is off'); return reply(null); }
   const { sent = [] } = await chrome.storage.local.get('sent');
   if (sent.includes(id)) return reply(null); // already sent this one
   const setInfo = set ? { key: set.key, n: set.n, of: set.of } : undefined;
@@ -186,10 +193,10 @@ async function onBattle({ room, me, log }, reply = () => {}) {
   // kept for the menu's Send button, so a win skipped by "Losses only" can still be sent by hand
   const entry = { id, result: b.result, opp: b.theirs.slice(0, 6), oppName: b.oppName, t: Date.now(), skipped: false, hash, set: setInfo };
   // Losses only skips ladder wins; every game of a set is sent, or the set would have holes
-  if (s.lossesOnly && b.result === 'W' && !set) { entry.skipped = true; await remember(id, entry); return reply(null); }
-  await remember(id, entry);
+  if (s.lossesOnly && b.result === 'W' && !set) { entry.skipped = true; await remember(id, entry); await saw(id, b, 'Skipped: a win, and Losses only is on'); return reply(null); }
+  await remember(id, entry); await saw(id, b, 'Sent to VGC Lab');
   // the game goes now; the box on Showdown can add your answers to it after
-  reply(s.askAfter ? await askFor(id, me, log, b, toId(s.format), st) : null);
+  reply(s.askAfter ? await askFor(id, me, log, b, st) : null);
   await openLab(hash);
   badge(b.result, b.result === 'W' ? '#1E8A55' : '#C93636');
 }

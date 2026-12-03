@@ -72,6 +72,9 @@
     const ids = (VL.D && VL.D.dex ? VL.D.dex.formats : []).map(f => f.id);
     // a best-of-3 game is played in the (Bo3) version of a format: it counts as the format itself
     for (const raw of [toId(tier), bid.split('-')[0]]) { const id = raw.replace(/bo3$/, ''); if (id && ids.includes(id)) return id; }
+    // a Showdown format the app has no data for (OU, Random Battle, Doubles OU…): filed under its own name
+    const name = tier.replace(/^\[([^\]]+)\]\s*/, '$1 ').replace(/\s*\(Bo3\)\s*$/i, '').trim();
+    if (name) return 'custom:' + name;
     return VL.curFormatId ? VL.curFormatId() : '';
   }
 
@@ -128,7 +131,8 @@
     const r = VL.parseReplay(log, me);
     if (r.error) return { msg: r.error };
     if (!r.result) return { msg: 'That battle has no winner (a tie or unfinished), so it wasn\'t logged.' };
-    const fmt = formatOf(log, bid); const style = (VL.styleOfFmt && VL.styleOfFmt(fmt)) || 'doubles';
+    const fmt = formatOf(log, bid);
+    const style = (VL.styleOfFmt && VL.styleOfFmt(fmt)) || (/^\|gametype\|doubles$/m.test(String(log)) ? 'doubles' : /^\|gametype\|singles$/m.test(String(log)) ? 'singles' : 'doubles');
     const team = matchTeam(r.mypreview || [], style);
     const logz = url ? null : await deflate(slim(log)).catch(() => null);
     // climb or testing goes by which of your Showdown accounts played it
@@ -152,7 +156,8 @@
     // name what they brought (what came in), or their team preview if the replay shows nothing
     const theirs = (r.opp || []).length ? (r.opplead || []).concat((r.opp || []).filter(n => !(r.opplead || []).includes(n))) : [];
     const shown = theirs.slice(0, 2).join('/') + (theirs.length > 2 ? '/…' : '');
-    const more = newAcct ? ` · New account ${me}, logged as climb. If it's your testing account, switch it in Settings under Showdown accounts.` : mode === 'test' ? ' · testing game' : '';
+    const where = VL.style && VL.style() !== style ? ` · filed with your ${style} games (${VL.fmtName ? VL.fmtName(fmt) : fmt})` : String(fmt).startsWith('custom:') ? ` · filed under ${fmt.slice(7)}` : '';
+    const more = where + (newAcct ? ` · New account ${me}, logged as climb. If it's your testing account, switch it in Settings under Showdown accounts.` : mode === 'test' ? ' · testing game' : '');
     return { ok: true, id, msg: `Imported${st ? ` game ${st.n} of a best-of-${st.of}` : ''}: ${r.result === 'W' ? 'Win' : 'Loss'}${shown ? ' vs ' + shown : ''}${team ? ' · ' + (team.name || 'your team') : ' · no saved team matched'}${said ? ' · ' + said : ''}${more}` };
   }
 

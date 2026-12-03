@@ -196,6 +196,18 @@ for (const f of formats) {
     overrides,
   });
 }
+// "Current" means on Showdown's ladder AND from the newest game: Showdown sometimes reopens an old ladder
+// (VGC 2016 in December 2026) for fun, and that shouldn't count toward your ratings like the real format.
+// It also covers the newest regulation of each series in that game even without a Showdown ladder (BSS Reg M-D:
+// Showdown hides the Champions singles ladder, but it's the current singles format in the game).
+{
+  const newest = Math.max(...outFormats.filter(f => f.current).map(f => f.gen));
+  for (const f of outFormats) if (f.current && f.gen < newest) f.current = false;
+  const fam = (m) => String(m).replace(/reg.*$/, ''); const games = new Set(outFormats.filter(f => f.current).map(f => fam(f.mod)));
+  const series = {};
+  for (const f of outFormats) if (games.has(fam(f.mod))) { const k = f.id.replace(/(\d{4})?reg[a-z0-9]+$/, ''); if (!series[k] || f.id > series[k].id) series[k] = f; }
+  for (const f of Object.values(series)) f.current = true;
+}
 outFormats.sort((a, b) => (b.current - a.current) || (b.gen - a.gen) || (a.mod.startsWith('champions') ? -1 : 0) - (b.mod.startsWith('champions') ? -1 : 0) || b.name.localeCompare(a.name));
 
 // abilities for every species we kept, from the latest data

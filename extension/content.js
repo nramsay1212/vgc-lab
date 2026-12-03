@@ -6,11 +6,25 @@
     if (ev.source !== window || ev.origin !== location.origin) return;
     const d = ev.data; if (!d || d.source !== 'vgclab-hook' || (d.type !== 'battle-end' && d.type !== 'battle-start')) return;
     if (typeof d.room !== 'string' || typeof d.log !== 'string' || d.log.length > 2000000) return;
+    // after the extension is updated or reloaded, a Showdown tab that was already open can't reach it any more
+    if (!chrome.runtime || !chrome.runtime.id) { needReload(); return; }
     try {
       if (d.type === 'battle-end') chrome.runtime.sendMessage({ type: 'battle-end', room: d.room, me: String(d.me || ''), log: d.log }, (res) => { void chrome.runtime.lastError; if (res && res.ask) afterGame(res); });
       else chrome.runtime.sendMessage({ type: 'battle-start', room: d.room, me: String(d.me || ''), log: d.log }, (res) => { void chrome.runtime.lastError; if (res && res.set) setBox(res); else if (res && res.games && res.games.length) headsUp(res); });
-    } catch (e) { /* the extension was reloaded; refresh Showdown */ }
+    } catch (e) { needReload(); }
   });
+
+  // a banner instead of games quietly going nowhere: reloading reconnects (a battle in progress rejoins by itself)
+  function needReload() {
+    if (document.getElementById('vgclab-reload')) return;
+    const b = document.createElement('div'); b.id = 'vgclab-reload';
+    b.setAttribute('style', 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483001;background:#17181c;color:#ececef;border:1px solid #EB5757;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.45);font:13px/1.45 system-ui,sans-serif;padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 32px)');
+    const t = document.createElement('span'); t.textContent = 'The VGC Lab extension was updated. Reload Showdown so this game still goes to VGC Lab (a battle in progress comes back after reloading).';
+    const r = document.createElement('button'); r.type = 'button'; r.textContent = 'Reload';
+    r.setAttribute('style', 'background:#2CC6CB;color:#0e1013;border:0;border-radius:6px;padding:6px 12px;font:600 13px system-ui,sans-serif;cursor:pointer;flex:none');
+    r.onclick = () => location.reload();
+    b.append(t, r); (document.body || document.documentElement).appendChild(b);
+  }
 
   // ---------- opponent heads-up: a small box in the corner at team preview ----------
   function el(tag, cls, text) { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; }
