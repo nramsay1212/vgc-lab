@@ -98,7 +98,7 @@
   function setLogMode(m) {
     lfMode = m === 'test' ? 'test' : 'climb'; try { localStorage.setItem('vgclab-logmode', lfMode); } catch (e) { /* private mode */ }
     document.querySelectorAll('[data-lfmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lfmode === lfMode)));
-    const h = $('lf-mode-help'); if (h) h.textContent = lfMode === 'test' ? 'Trying out a team: kept apart from your climb record, rating line and weekly review.' : 'Your real ladder climb: counts toward your record, rating line and weekly review.';
+    const h = $('lf-mode-help'); if (h) h.textContent = lfMode === 'test' ? 'Trying out a team: kept apart from your climb record and rating line. The weekly review looks at it separately.' : 'Your real ladder climb: counts toward your record, rating line and weekly review.';
     $('log-form').classList.toggle('testing', lfMode === 'test');
   }
   const teams = () => store.list('teams').sort((a, b) => (b.ts || 0) - (a.ts || 0));
@@ -411,11 +411,16 @@
   }
   function coachPrompt() {
     const p = profile(); const fid = curFormatId();
+    // The weekly review always looks at your testing games too (marked as testing), since what you test decides
+    // what you climb with next. Review set to Testing gives a testing-only review.
     const m = ($('rv-mode') || {}).value || 'climb';
-    const pool = games().filter(x => (m === 'all' || (m === 'test' ? isTest(x) : !isTest(x))) && teamOk(x));
-    const list = pool.filter(g => g.fmt === fid).slice(0, 50);
+    const want = (x) => (m === 'test' ? isTest(x) : true) && teamOk(x);
+    const pool = games().filter(want);
+    const pick = (list) => { const climb = list.filter(x => !isTest(x)).slice(0, 50), test = list.filter(isTest).slice(0, 30); return climb.concat(test).sort((a, b) => (b.ts || 0) - (a.ts || 0)); };
+    const list = pick(pool.filter(g => g.fmt === fid));
     const rvT = ($('rv-team') || {}).value || 'all'; const rvTeam = rvT !== 'all' ? (teams().find(t => t.id === rvT) || null) : null;
-    const all = list.length ? list : pool.slice(0, 50);
+    const all = list.length ? list : pick(pool);
+    const hasTest = all.some(isTest), hasClimb = all.some(x => !isTest(x));
     const tname = Object.fromEntries(teams().map(t => [t.id, t.name]));
     const rows = all.map(g => [g.day, g.result, isTest(g) ? `${g.type || ''} (test)` : g.type, g.rating ?? '', g.team ? tname[g.team] || '' : '', g.arch || '', (g.opp || []).join('/'), g.mylead || '', g.opplead || '', (g.tags || []).map(t => TAGMAP[t] || t).join('; '), g.turn ? 'T' + g.turn : '', (g.note || '').replace(/\s+/g, ' ').slice(0, 220)].join(' | ')).join('\n');
     const nb = store.list('matchups').filter(m => !m.fmt || m.fmt === fid).map(m => `- ${m.name}: ${(m.plan || '').replace(/\s+/g, ' ').slice(0, 160)}`).join('\n') || '(empty)';
@@ -434,7 +439,7 @@ Context:
 - My knowledge ratings (from quick games and tests, 1000 is the start, 1400 is Expert): ${know || 'none yet'}
 - Recent drill accuracy: ${drills}
 
-${rvTeam ? `Only games with my team "${rvTeam.name || 'Saved team'}" are included, so judge this team and how I play it.\n\nThe team:\n${rvTeam.paste || ''}\n\n` : ''}${m === 'climb' ? 'These are my climb games (my real ladder run). Team-testing games are left out.' : m === 'test' ? 'These are only my team-testing games, where I try out teams. Judge the teams and my piloting, not my ladder progress.' : 'This includes both my climb games and my team-testing games (marked "test" in the type column).'}
+${rvTeam ? `Only games with my team "${rvTeam.name || 'Saved team'}" are included, so judge this team and how I play it.\n\nThe team:\n${rvTeam.paste || ''}\n\n` : ''}${m === 'test' ? 'These are only my team-testing games, where I try out teams. Judge the teams and my piloting, not my ladder progress.' : hasTest && hasClimb ? 'This has my climb games (my real ladder run) and my team-testing games, marked "(test)" in the type column. Judge my ladder progress from the climb games only, and the teams I\'m testing from the test games.' : hasTest ? 'These are only team-testing games (marked "(test)"); I haven\'t logged climb games here yet.' : 'These are my climb games (my real ladder run). I have no team-testing games logged here.'}
 Game log, newest first. Columns: date | result | type | rating after | my team | their style | their 6 | my lead | their lead | mistake tags | key turn | note
 ${rows || '(no games logged)'}
 
@@ -447,9 +452,10 @@ Write the review in this order, with short markdown headings and bullets:
 2. **Patterns**: the 3 most important patterns in the data. Cite counts from the log (for example "5 of 9 losses tagged Gimmick timing"). Separate decision errors from bad luck and team matchup problems.
 3. **Knowledge check**: where my knowledge ratings don't match the mistakes in the log (for example a high Speed rating but many speed-related mistakes), and which area to drill.
 4. **Matchups to write up**: up to 3 Pokémon or archetypes to add to the notebook, each with a one-line starting plan.
-5. **Last focus**: one or two lines on whether the logs show progress on this week's focus.
+5. **Last focus**: one or two lines on whether the logs show progress on this week's focus.${hasTest ? `
+6. **Teams I'm testing**: for each team in the test games, its record, what it struggles against, and whether it's ready to climb with, needs changes (say which), or should be dropped.` : ''}
 
-Rules: be direct and specific. Only state numbers you can count in the log. Don't invent damage calcs or usage stats. If there are fewer than 10 games or most fields are empty, say what to log more carefully and keep it short. Under 450 words.`;
+Rules: be direct and specific. Only state numbers you can count in the log. Don't invent damage calcs or usage stats. If there are fewer than 10 games or most fields are empty, say what to log more carefully and keep it short. Under ${hasTest ? 550 : 450} words.`;
   }
 
 

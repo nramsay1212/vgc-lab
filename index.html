@@ -14,8 +14,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=93">
-<link rel="stylesheet" href="css/pixel.css?v=93">
+<link rel="stylesheet" href="css/app.css?v=94">
+<link rel="stylesheet" href="css/pixel.css?v=94">
 <script>try{document.documentElement.dataset.titlefont=localStorage.getItem('vgclab-titlefont')||'workbench';var pal=localStorage.getItem('vgclab-palette')||'shiny';if(pal==='pixel'){pal='shiny';localStorage.setItem('vgclab-palette',pal);localStorage.setItem('vgclab-look','minimal')}document.documentElement.dataset.palette=pal;document.documentElement.dataset.look=localStorage.getItem('vgclab-look')||'standard'}catch(e){}
 try{document.documentElement.dataset.theme=localStorage.getItem('vgclab-theme')||'dark';document.documentElement.dataset.style=localStorage.getItem('vgclab-style')||'doubles'}catch(e){document.documentElement.dataset.theme='dark'}</script>
 </head>
@@ -258,7 +258,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('vgclab-theme')|
       <div class="card-head"><h3>Weekly review with Claude</h3>
         <div class="row" style="gap:8px"><button class="btn" id="coach-copy">Copy review prompt</button><a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div>
       </div>
-      <p class="sub">Copies your recent games, tags, notes, skill ratings and drill accuracy as a ready-made prompt. Paste it into Claude, then paste Claude's answer below to keep it.</p>
+      <p class="sub">Copies your recent games (climb and testing, marked apart, with a section on the teams you're testing), tags, notes, skill ratings and drill accuracy as a ready-made prompt. Paste it into Claude, then paste Claude's answer below to keep it.</p>
       <label for="coach-paste">Claude's review<textarea id="coach-paste" placeholder="Paste the review here"></textarea></label>
       <div class="row" style="justify-content:flex-end"><button class="btn small" id="coach-save">Save review</button></div>
       <div class="row" id="coach-past-wrap" hidden><label for="coach-past">Past reviews<select id="coach-past"></select></label></div>
@@ -751,37 +751,37 @@ try{document.documentElement.dataset.theme=localStorage.getItem('vgclab-theme')|
 <div class="pop" id="pop" role="tooltip" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/store.js?v=93"></script>
-<script src="js/sound.js?v=93"></script>
-<script src="js/content.js?v=93"></script>
-<script src="js/search.js?v=93"></script>
-<script src="js/study.js?v=93"></script>
-<script src="js/sprites.js?v=93"></script>
-<script src="js/help.js?v=93"></script>
-<script src="js/meta.js?v=93"></script>
-<script src="js/calc.js?v=93"></script>
-<script src="js/teamcheck.js?v=93"></script>
-<script src="js/builder.js?v=93"></script>
-<script src="js/plan.js?v=93"></script>
-<script src="js/topteams.js?v=93"></script>
-<script src="js/news.js?v=93"></script>
-<script src="js/replay.js?v=93"></script>
-<script src="js/sheets.js?v=93"></script>
-<script src="js/teamcompare.js?v=93"></script>
-<script src="js/battleview.js?v=93"></script>
-<script src="js/videos.js?v=93"></script>
-<script src="js/trends.js?v=93"></script>
-<script src="js/progress.js?v=93"></script>
-<script src="js/arcade.js?v=93"></script>
-<script src="js/test.js?v=93"></script>
-<script src="js/compare.js?v=93"></script>
-<script src="js/app.js?v=93"></script>
-<script src="js/autoimport.js?v=93"></script>
-<script src="js/regreport.js?v=93"></script>
-<script src="js/hubs.js?v=93"></script>
-<script src="js/whatsnew.js?v=93"></script>
-<script src="js/firebase-config.js?v=93"></script>
-<script src="js/account.js?v=93"></script>
+<script src="js/store.js?v=94"></script>
+<script src="js/sound.js?v=94"></script>
+<script src="js/content.js?v=94"></script>
+<script src="js/search.js?v=94"></script>
+<script src="js/study.js?v=94"></script>
+<script src="js/sprites.js?v=94"></script>
+<script src="js/help.js?v=94"></script>
+<script src="js/meta.js?v=94"></script>
+<script src="js/calc.js?v=94"></script>
+<script src="js/teamcheck.js?v=94"></script>
+<script src="js/builder.js?v=94"></script>
+<script src="js/plan.js?v=94"></script>
+<script src="js/topteams.js?v=94"></script>
+<script src="js/news.js?v=94"></script>
+<script src="js/replay.js?v=94"></script>
+<script src="js/sheets.js?v=94"></script>
+<script src="js/teamcompare.js?v=94"></script>
+<script src="js/battleview.js?v=94"></script>
+<script src="js/videos.js?v=94"></script>
+<script src="js/trends.js?v=94"></script>
+<script src="js/progress.js?v=94"></script>
+<script src="js/arcade.js?v=94"></script>
+<script src="js/test.js?v=94"></script>
+<script src="js/compare.js?v=94"></script>
+<script src="js/app.js?v=94"></script>
+<script src="js/autoimport.js?v=94"></script>
+<script src="js/regreport.js?v=94"></script>
+<script src="js/hubs.js?v=94"></script>
+<script src="js/whatsnew.js?v=94"></script>
+<script src="js/firebase-config.js?v=94"></script>
+<script src="js/account.js?v=94"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}); });
