@@ -212,12 +212,12 @@
     const tname = Object.fromEntries(teams().map(t => [t.id, t.name]));
     $('recent').innerHTML = `<table class="list"><thead><tr><th></th><th>Date</th><th>Their team</th><th>Leads (mine / theirs)</th><th>Tags</th><th>Note</th><th></th></tr></thead><tbody>${
       g.slice(0, 40).map(x => `<tr>
-        <td><span class="pill ${x.result === 'W' ? 'w' : 'l'}">${x.result}</span>${x.set ? `<br><span class="pill n" title="Game ${x.setGame} of a best-of-${x.setOf || 3}">G${x.setGame}/${x.setOf || 3}</span>` : ''}${isTest(x) ? '<br><span class="pill m" title="Testing game: not part of your climb">Test</span>' : ''}</td>
+        <td><span class="pill ${x.result === 'W' ? 'w' : 'l'}">${esc(x.result)}</span>${x.set ? `<br><span class="pill n" title="Game ${esc(x.setGame)} of a best-of-${esc(x.setOf || 3)}">G${esc(x.setGame)}/${esc(x.setOf || 3)}</span>` : ''}${isTest(x) ? '<br><span class="pill m" title="Testing game: not part of your climb">Test</span>' : ''}</td>
         <td class="mono" style="white-space:nowrap">${esc((x.day || '').slice(5))}${Number.isFinite(x.rating) ? `<br><span class="sub">${x.rating}</span>` : ''}${x.sdUser ? `<br><span class="sub" title="Showdown account">${esc(x.sdUser)}</span>` : ''}<br><span class="sub">${esc(x.fmtName || fmtName(x.fmt))}</span></td>
         <td>${(x.opp || []).length ? `<span class="sprrow" title="${esc((x.opp || []).join(', '))}">${(x.opp || []).map(n => VL.sprite(n, 'xs')).join('')}</span>` : '<span class="sub">–</span>'}${/^https:\/\/replay\.pokemonshowdown\.com\//.test(x.source || '') ? `<br><button class="linkbtn" data-review="${esc(x.source)}">Review replay</button>` : x.logz ? `<br><button class="linkbtn" data-reviewgame="${esc(x.id)}">Review game</button>` : ''}${x.arch ? `<br><span class="sub">${esc(x.arch)}</span>` : ''}${x.team && tname[x.team] ? `<br><span class="sub">with ${esc(tname[x.team])}</span>` : ''}</td>
         <td>${esc(x.mylead || '–')} / ${esc(x.opplead || '–')}</td>
         <td>${(x.tags || []).map(t => `<span class="pill m">${esc(TAGMAP[t] || t)}</span>`).join(' ')}</td>
-        <td style="max-width:280px">${esc(x.note || '')}${x.turn ? ` <span class="sub">(T${x.turn})</span>` : ''}</td>
+        <td style="max-width:280px">${esc(x.note || '')}${x.turn ? ` <span class="sub">(T${esc(x.turn)})</span>` : ''}</td>
         <td style="white-space:nowrap"><button class="linkbtn" data-editgame="${esc(x.id)}">Edit</button> <button class="linkbtn" data-delgame="${esc(x.id)}">Delete</button></td></tr>`).join('')
     }</tbody></table>`;
   }
@@ -797,7 +797,7 @@ Rules: be direct and specific. Only state numbers you can count in the log. Don'
     if (!key) { info.hidden = !(n > 1); info.textContent = n > 1 ? `No unfinished set${$('lf-oppname').value.trim() ? ' against ' + $('lf-oppname').value.trim() : ''} from today, so this starts a new one.` : ''; return; }
     const sc = setScore(key); const last = sc.gs[sc.gs.length - 1];
     info.hidden = false;
-    info.innerHTML = `Continues your set${last.oppName ? ' against ' + esc(last.oppName) : ''}: ${sc.gs.map(g => `game ${g.setGame} ${g.result === 'W' ? 'won' : 'lost'}`).join(', ')}.${last.plan ? ` Your plan for this game: <b>${esc(last.plan)}</b>` : ''}`;
+    info.innerHTML = `Continues your set${last.oppName ? ' against ' + esc(last.oppName) : ''}: ${sc.gs.map(g => `game ${esc(g.setGame)} ${g.result === 'W' ? 'won' : 'lost'}`).join(', ')}.${last.plan ? ` Your plan for this game: <b>${esc(last.plan)}</b>` : ''}`;
   }
   ['lf-type', 'lf-setgame'].forEach(id => $(id).addEventListener('change', setRow));
   $('lf-oppname').addEventListener('change', setRow);

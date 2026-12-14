@@ -45,10 +45,26 @@
     } catch (e) { /* fall back */ }
     try { localStorage.setItem(LS_KEY, JSON.stringify(snapshot)); } catch (e) { VL.toast && VL.toast('Could not save on this device. Download a backup.'); }
   }
+  // Records from a backup file, the gist or the account server are untrusted: keep only plain objects under
+  // safe ids, and give game fields that some pages print as-is the type they should have.
+  const BAD_ID = new Set(['__proto__', 'constructor', 'prototype']);
+  const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  function cleanRec(c, id, r) {
+    if (typeof id !== 'string' || !id || id.length > 200 || BAD_ID.has(id) || !plain(r)) return null;
+    const out = { ...r }; out.u = num(r.u) || 0;
+    if (out.del) return { del: true, u: out.u };
+    if (c === 'games') {
+      out.result = r.result === 'W' || r.result === 'L' ? r.result : null;
+      for (const k of ['ts', 'rating', 'turn', 'setGame', 'setOf']) if (k in r) out[k] = num(r[k]);
+      for (const k of ['opp', 'tags']) if (k in r) out[k] = Array.isArray(r[k]) ? r[k].filter(x => typeof x === 'string') : [];
+    }
+    return out;
+  }
   function normalize(s) {
     const out = empty();
-    if (!s || typeof s !== 'object') return out;
-    for (const c of COLLS) if (s[c] && typeof s[c] === 'object') out[c] = s[c];
+    if (!plain(s)) return out;
+    for (const c of COLLS) if (plain(s[c])) for (const [id, r] of Object.entries(s[c])) { const x = cleanRec(c, id, r); if (x) out[c][id] = x; }
     return out;
   }
   function merge(a, b) {
@@ -108,8 +124,9 @@
     // merge records from the server; the newer copy of each record wins
     mergeRecords(list) {
       let changed = false;
-      for (const { c, i, r } of list) {
-        if (!COLLS.includes(c) || !r) continue;
+      for (const item of list) {
+        const c = item.c, i = item.i, r = COLLS.includes(c) ? cleanRec(c, i, item.r) : null;
+        if (!r) continue;
         const cur = state[c][i];
         if (c === 'meta' && i === 'profile' && cur && !cur.del && !r.del) {
           // settings: keep every field either copy has, the newer copy's value winning. If the newer one
