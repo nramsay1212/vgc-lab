@@ -44,6 +44,8 @@ async function check(name, fn, { width = 1440, height = 900, setup = '', account
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(String(e.message || e).split('\n')[0]));
+  // anything the Content-Security-Policy blocks counts as a failure, so the policy can't silently break a feature
+  page.on('console', m => { if (/Content Security Policy/i.test(m.text())) errors.push('CSP: ' + m.text().slice(0, 200)); });
   await page.addInitScript(`localStorage.setItem('vgclab-toured2','1'); ${account ? '' : "localStorage.setItem('vgclab-noacct','1');"} ${setup}`);
   const t0 = Date.now();
   try {

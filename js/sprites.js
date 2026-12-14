@@ -44,7 +44,7 @@
     const ini = esc(label.replace(/[^A-Za-z]/g, '').slice(0, 2) || '?');
     if (!rec || (MAN && MAN.none && MAN.none.includes(rec.id))) return `<span class="spr none ${cls}" title="${esc(label)}">${ini}</span>`;
     const u = urlFor(rec); const tip = u.base ? `${label} (no picture of this form yet, so this shows the regular form)` : label;
-    return `<img class="spr ${cls}${u.pix ? ' pix' : ''}" src="${esc(u.src)}" data-file="${esc(u.file)}" data-ini="${ini}" alt="${title === false ? '' : esc(label)}" title="${title === false && !u.base ? '' : esc(tip)}" loading="lazy" decoding="async" onerror="VL.spriteFail(this)">`;
+    return `<img class="spr ${cls}${u.pix ? ' pix' : ''}" src="${esc(u.src)}" data-file="${esc(u.file)}" data-ini="${ini}" alt="${title === false ? '' : esc(label)}" title="${title === false && !u.base ? '' : esc(tip)}" loading="lazy" decoding="async">`;
   };
   /* Battle sprites like Showdown's: animated, facing the right way (back sprites for your side),
      falling back to still pictures and then to the normal picture. */
@@ -53,8 +53,14 @@
     if (!rec || (MAN && MAN.none && MAN.none.includes(rec.id))) return `<span class="spr none lg" title="${esc(label)}">${esc(label.replace(/[^A-Za-z]/g, '').slice(0, 2) || '?')}</span>`;
     const u = urlFor(rec); const file = rec.sp || u.file;
     const chain = [`${BASE}ani${back ? '-back' : ''}/${file}.gif`, `${BASE}gen5${back ? '-back' : ''}/${file}.png`, u.src].join('|');
-    return `<img class="bv-spr" src="${esc(chain.split('|')[0])}" data-chain="${esc(chain)}" alt="${esc(label)}" title="${esc(label)}" onerror="VL.battleSpriteFail(this)">`;
+    return `<img class="bv-spr" src="${esc(chain.split('|')[0])}" data-chain="${esc(chain)}" alt="${esc(label)}" title="${esc(label)}">`;
   };
+  // one listener for every sprite that fails to load (error events don't bubble, so listen while capturing);
+  // inline onerror="…" attributes would need 'unsafe-inline' in the Content-Security-Policy
+  document.addEventListener('error', (e) => {
+    const t = e.target; if (!t || t.tagName !== 'IMG') return;
+    if (t.classList.contains('bv-spr')) VL.battleSpriteFail(t); else if (t.classList.contains('spr')) VL.spriteFail(t);
+  }, true);
   VL.battleSpriteFail = function (img) {
     const chain = String(img.dataset.chain || '').split('|'); const i = chain.indexOf(img.getAttribute('src'));
     if (i >= 0 && i < chain.length - 1) { img.src = chain[i + 1]; img.classList.toggle('pix', /\/gen5/.test(chain[i + 1])); return; }
