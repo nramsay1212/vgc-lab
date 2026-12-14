@@ -1,0 +1,8 @@
+10.14.1
+
+Copied from https://www.gstatic.com/firebasejs/10.14.1/ (Apache License 2.0, see each file's header).
+Changes: imports of firebase-app.js made relative (./firebase-app.js) and the sourceMappingURL line removed.
+SHA-256 of the files as downloaded:
+19f05d67deadb1a1fba077c18611c3c9b2fdd5b4ebbd0a5e391498925ebae23e  firebase-app.js
+b51687c5729f9516e2e65cf3b4735a5a4d4bc707c7754221cc53cb9fd799c21a  firebase-auth.js
+39bd17897082983e072d4b99caa2ca2f2fbf9eac644bc613ff93cf59a9646b46  firebase-firestore.js

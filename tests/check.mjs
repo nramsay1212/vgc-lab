@@ -122,6 +122,15 @@ await check('Offline support file is intact', async (page) => {
   expect(sw.includes("addEventListener('fetch'") && new RegExp(`'vgclab-v?${v}'`).test(sw), `sw.js is empty or its version doesn't match index.html (v${v})`);
 });
 
+// the account code loads Firebase from vendor/: all three files must load and link to each other
+await check('Firebase files load from vendor/', async (page) => {
+  const ok = await page.evaluate(async () => {
+    const [app, auth, fs] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(new URL(`vendor/firebase/firebase-${n}.js`, location.href).href)));
+    return typeof app.initializeApp === 'function' && typeof auth.signInWithEmailAndPassword === 'function' && typeof fs.getFirestore === 'function';
+  });
+  expect(ok, 'a vendored Firebase file is missing or broken');
+});
+
 // 5. a game sent by the Showdown extension
 await check('Game from the Showdown extension', async (page) => {
   await page.evaluate((p) => VL.store.put('teams', 'tMain', { ts: 1, name: 'Main team', paste: p, fmt: 'gen9championsvgc2026regmc' }), TEAM);

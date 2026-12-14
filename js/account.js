@@ -10,7 +10,8 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DOMAIN = 'vgclab.example.com';
-  const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
+  // our own copy (vendor/firebase/VERSION says which release), resolved from the page, not from this script's folder
+  const SDK = new URL('vendor/firebase/', document.baseURI).href;
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }, del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } } };
   const OWNER = 'vgclab-owner', NOACCT = 'vgclab-noacct';
   const docId = (c, i) => `${c}~${String(i).replace(/\//g, '%2F')}`;
