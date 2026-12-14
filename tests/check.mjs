@@ -124,27 +124,35 @@ await check('Offline support file is intact', async (page) => {
 await check('Game from the Showdown extension', async (page) => {
   await page.evaluate((p) => VL.store.put('teams', 'tMain', { ts: 1, name: 'Main team', paste: p, fmt: 'gen9championsvgc2026regmc' }), TEAM);
   const h = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9championsvgc2026regmc-99', me: 'TestPlayer', log: l })), LOG());
-  await page.evaluate((x) => { location.hash = 'import=' + x; }, h); await page.waitForTimeout(1500);
+  await page.evaluate((x) => { location.hash = 'import=' + x; }, h); await page.click('#ai-save'); await page.waitForTimeout(800);
   const g = await page.evaluate(() => VL.store.list('games')[0]);
   expect(g && g.result === 'W' && g.team === 'tMain' && g.mode === 'climb', 'the game was not saved as a climb win with the right team');
   expect((await text(page, '#ai-note')).startsWith('Imported'), 'no confirmation note');
   // answers from the box on Showdown go into that same game
   const h2 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9championsvgc2026regmc-99', me: 'TestPlayer', log: l, extra: { arch: 'Trick Room', tags: ['calc', 'made-up'], note: 'test note' } })), LOG());
-  await page.evaluate((x) => { location.hash = 'import=' + x; }, h2); await page.waitForTimeout(1500);
+  await page.evaluate((x) => { location.hash = 'import=' + x; }, h2); await page.click('#ai-save'); await page.waitForTimeout(800);
   const gs = await page.evaluate(() => VL.store.list('games'));
   expect(gs.length === 1 && gs[0].arch === 'Trick Room' && gs[0].tags.join() === 'calc' && gs[0].note.includes('test note'), 'answers from Showdown did not update the game');
   // a game of a best-of-3 set: Showdown's marker groups it, and the (Bo3) format counts as the format itself
   const bo3 = LOG().replace('|tier|', '|uhtml|bestof|<h2><strong>Game 2</strong> of <a href="/game-bestof3-gen9championsvgc2026regmcbo3-55">a best-of-3</a></h2>\n|tier|');
   const h3 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9championsvgc2026regmcbo3-98', me: 'TestPlayer', log: l })), bo3);
-  await page.evaluate((x) => { location.hash = 'import=' + x; }, h3); await page.waitForTimeout(1500);
+  await page.evaluate((x) => { location.hash = 'import=' + x; }, h3); await page.click('#ai-save'); await page.waitForTimeout(800);
   const g3 = await page.evaluate(() => VL.store.list('games').find(g => g.battle === 'gen9championsvgc2026regmcbo3-98'));
   // a format the app has no data for is filed under its own name and play style
   const ou = LOG().replace('|gametype|doubles', '|gametype|singles').replace('[Gen 9 Champions] VGC 2026 Reg M-C', '[Gen 9] OU');
   const h4 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9ou-97', me: 'TestPlayer', log: l })), ou);
-  await page.evaluate((x) => { location.hash = 'import=' + x; }, h4); await page.waitForTimeout(1500);
+  await page.evaluate((x) => { location.hash = 'import=' + x; }, h4); await page.click('#ai-save'); await page.waitForTimeout(800);
   const g4 = await page.evaluate(() => VL.store.listAll('games').find(g => g.battle === 'gen9ou-97'));
   expect(g4 && g4.fmt === 'custom:Gen 9 OU' && g4.style === 'singles', 'a Gen 9 OU game was not filed under its own format');
   expect(g3 && g3.set === 'bo3-gen9championsvgc2026regmcbo3-55' && g3.setGame === 2 && g3.fmt === 'gen9championsvgc2026regmc', 'a best-of-3 game did not join its set');
+  // a link nobody confirms saves nothing, and a link that unpacks to something huge isn't read
+  const before = await page.evaluate(() => VL.store.listAll('games').length);
+  const h5 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9championsvgc2026regmc-96', me: 'TestPlayer', log: l })), LOG());
+  await page.evaluate((x) => { location.hash = 'import=' + x; }, h5); await page.click('#ai-skip'); await page.waitForTimeout(500);
+  expect(await page.evaluate(() => VL.store.listAll('games').length) === before, 'a game was saved after Skip');
+  const big = await page.evaluate(async () => 'sd1.' + await VL.autoimport.deflate('x'.repeat(5e6)));
+  await page.evaluate((x) => { location.hash = 'import=' + x; }, big); await page.waitForTimeout(1500);
+  expect((await text(page, '#ai-note')).includes('far more than one battle'), 'an oversized link was read');
 });
 
 // 6. Team builder

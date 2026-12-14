@@ -14,7 +14,18 @@
   // ---------- compression (the browser's own deflate, so nothing extra to load) ----------
   const fromB64 = (s) => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
   const toB64 = (u) => { let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-  async function inflate(b64) { const st = new Blob([fromB64(b64)]).stream().pipeThrough(new DecompressionStream('deflate-raw')); return new Response(st).text(); }
+  // stops once the unpacked text passes `max` bytes, so a small link can't expand into gigabytes and freeze the tab
+  const MAX = 4e6; // the extension sends logs up to 2 million characters
+  async function inflate(b64, max = MAX) {
+    const rd = new Blob([fromB64(b64)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const parts = []; let n = 0;
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      n += value.length; if (n > max) { rd.cancel().catch(() => {}); const e = new Error('too-big'); e.code = 'too-big'; throw e; }
+      parts.push(value);
+    }
+    return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  }
   async function deflate(text) { const st = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw')); return toB64(new Uint8Array(await new Response(st).arrayBuffer())); }
 
   // chat, joins, leaves, timer and timestamp lines aren't part of the battle; dropping them keeps saved logs small
@@ -126,7 +137,9 @@
     try { if (!localStorage.getItem(SD)) localStorage.setItem(SD, me); } catch (e) { /* private mode */ }
     bid = bid || battleId(url);
     const had = bid && VL.store.listAll('games').find(g => g.battle === bid || String(g.source || '').includes(bid));
-    if (had && extra) { const said = addDetails(had.id, extra); return said ? { ok: true, id: had.id, msg: `Updated your ${had.result === 'W' ? 'win' : 'loss'}${had.oppName ? ' vs ' + had.oppName : ''}: ${said}` } : { msg: 'Already imported. That game is in your log.', dup: true }; }
+    if (had && extra) {
+      if (!await ask(`Add the answers from Showdown to your ${had.result === 'W' ? 'win' : 'loss'}${had.oppName ? ' vs ' + had.oppName : ''}?`)) return { msg: 'Not saved.', skipped: true };
+      const said = addDetails(had.id, extra); return said ? { ok: true, id: had.id, msg: `Updated your ${had.result === 'W' ? 'win' : 'loss'}${had.oppName ? ' vs ' + had.oppName : ''}: ${said}` } : { msg: 'Already imported. That game is in your log.', dup: true }; }
     if (had) return { msg: 'Already imported. That game is in your log.', dup: true };
     const r = VL.parseReplay(log, me);
     if (r.error) return { msg: r.error };
@@ -141,6 +154,10 @@
     const mode = acct && acct.mode === 'test' ? 'test' : 'climb';
     const id = VL.newId('g'); const now = Date.now();
     const st = readSet(log) || cleanSet(set);
+    const theirs = (r.opp || []).length ? (r.opplead || []).concat((r.opp || []).filter(n => !(r.opplead || []).includes(n))) : [];
+    const shown = theirs.slice(0, 2).join('/') + (theirs.length > 2 ? '/…' : '');
+    // the address can come from any link, not only the extension, so nothing is saved until you say so
+    if (!await ask(`Save this game? ${r.result === 'W' ? 'Win' : 'Loss'}${r.oppName ? ' vs ' + r.oppName : ''}${shown ? ' (' + shown + ')' : ''} as ${me}${st ? `, game ${st.n} of a best-of-${st.of}` : ''}.`)) return { msg: 'Not saved.', skipped: true };
     const rated = (String(log).match(/^\|rated\|(.*)$/m) || [])[1];
     const type = /tournament/i.test(rated || '') ? 'Tournament' : st ? (rated !== undefined ? 'Ladder (best of 3)' : 'Best-of-3 practice') : 'Ladder (best of 1)';
     VL.store.put('games', id, {
@@ -153,15 +170,29 @@
     const said = extra ? addDetails(id, extra) : '';
     if (r.oppName && VL.plan && VL.plan.ensureOpponent) VL.plan.ensureOpponent(r.oppName);
     if (mode === 'climb' && VL.markDone && (!VL.style || VL.style() === style)) VL.markDone('log');
-    // name what they brought (what came in), or their team preview if the replay shows nothing
-    const theirs = (r.opp || []).length ? (r.opplead || []).concat((r.opp || []).filter(n => !(r.opplead || []).includes(n))) : [];
-    const shown = theirs.slice(0, 2).join('/') + (theirs.length > 2 ? '/…' : '');
     const where = VL.style && VL.style() !== style ? ` · filed with your ${style} games (${VL.fmtName ? VL.fmtName(fmt) : fmt})` : String(fmt).startsWith('custom:') ? ` · filed under ${fmt.slice(7)}` : '';
     const more = where + (newAcct ? ` · New account ${me}, logged as climb. If it's your testing account, switch it in Settings under Showdown accounts.` : mode === 'test' ? ' · testing game' : '');
     return { ok: true, id, msg: `Imported${st ? ` game ${st.n} of a best-of-${st.of}` : ''}: ${r.result === 'W' ? 'Win' : 'Loss'}${shown ? ' vs ' + shown : ''}${team ? ' · ' + (team.name || 'your team') : ' · no saved team matched'}${said ? ' · ' + said : ''}${more}` };
   }
 
-  // ---------- telling you ----------
+  // ---------- asking and telling you ----------
+  // Save / Skip in the same corner box as the result note; waits until you look at the tab
+  function ask(question) {
+    return new Promise((resolve) => {
+      const show = () => {
+        let el = document.getElementById('ai-note');
+        if (!el) { el = document.createElement('div'); el.id = 'ai-note'; el.className = 'ai-note'; el.setAttribute('role', 'alertdialog'); document.body.appendChild(el); }
+        clearTimeout(note._t); el.innerHTML = ''; el.classList.remove('bad'); el.classList.add('on');
+        const t = document.createElement('span'); t.textContent = question;
+        const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn small'; yes.id = 'ai-save'; yes.textContent = 'Save';
+        const no = document.createElement('button'); no.type = 'button'; no.className = 'linkbtn'; no.id = 'ai-skip'; no.textContent = 'Skip';
+        yes.onclick = () => { el.remove(); resolve(true); }; no.onclick = () => { el.remove(); resolve(false); };
+        el.append(t, yes, no); yes.focus();
+      };
+      if (document.visibilityState === 'visible') show();
+      else document.addEventListener('visibilitychange', function once() { if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', once); show(); });
+    });
+  }
   // The page is usually in a background tab while you play, so the note waits until you look at it.
   function note(msg, ok) {
     const show = () => {
@@ -204,8 +235,10 @@
             res = j && j.log ? await importGame({ log: j.log, me: '', bid: battleId(j.id || url), url }) : { msg: 'Couldn\'t load that replay.' };
           }
         }
-        note(res.msg, !!res.ok);
-      } catch (e) { console.error(e); note('Couldn\'t read the game the extension sent. Send it again from the extension\'s menu.', false); }
+        if (!res.skipped) note(res.msg, !!res.ok);
+      } catch (e) {
+        if (e && e.code === 'too-big') { note('That link holds far more than one battle, so it wasn\'t read.', false); return; }
+        console.error(e); note('Couldn\'t read the game the extension sent. Send it again from the extension\'s menu.', false); }
     });
   }
   window.addEventListener('hashchange', (e) => { const old = (e.oldURL || '').split('#')[1]; handle(old !== undefined ? '#' + old : '#today'); });
