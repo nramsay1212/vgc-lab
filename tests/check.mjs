@@ -257,10 +257,16 @@ await check('Accounts: signing in downloads everything', async (page) => {
       signOut: async () => { cur = null; localStorage.removeItem('__fakeUser'); }, onAuth: (f) => setTimeout(() => f(cur), 50), changePassword: async () => {},
       pull: async (uid, since) => (window.__srv.users[uid] || []).filter(x => x.s > since).map(x => ({ c: x.c, i: x.i, r: JSON.parse(x.d), s: x.s })),
       push: async (uid, list) => { const L = window.__srv.users[uid] ||= []; for (const { c, i, r } of list) { const k = L.findIndex(x => x.c === c && x.i === i); const rec = { c, i, d: JSON.stringify(r), s: Date.now() }; if (k >= 0) L[k] = rec; else L.push(rec); } save(); },
-      getPrivate: async () => ({ k: 'x', rid: 'y' }), setPrivate: async () => {}, getRecovery: async () => null, setRecovery: async () => {}, delRecovery: async () => {},
+      resetPassword: async (email) => { localStorage.setItem('__fakeReset', email); }, setName: async () => {}, addEmail: async () => {},
     };
   });
   await page.reload(); await page.waitForTimeout(2000);
+  // Forgot password: a username alone can't be reset; an email gets Firebase's reset link
+  await page.click('#auth-forgot'); await page.fill('#auth-user', 'real'); await page.click('#auth-go'); await page.waitForTimeout(200);
+  expect((await text(page, '#auth-err')).includes('only a username'), 'a username was accepted for a password reset');
+  await page.fill('#auth-user', 'Real@Example.com'); await page.click('#auth-go'); await page.waitForTimeout(300);
+  expect(await page.evaluate(() => localStorage.getItem('__fakeReset')) === 'real@example.com', 'no reset email was asked for');
+  await page.click('#auth-forgot');
   await page.fill('#auth-user', 'real'); await page.fill('#auth-pass', 'secret1'); await page.click('#auth-go'); await page.waitForTimeout(2500);
   const n = await page.evaluate(() => VL.store.list('games').length);
   expect(n === 12, `expected all 12 games after signing in, found ${n}`);

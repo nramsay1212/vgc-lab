@@ -1,7 +1,8 @@
-/* Accounts: a username and password unlock your data on any device.
- * Backed by Firebase Authentication and Firestore (free tier). A username is
- * stored as <username>@vgclab.example.com behind the scenes, so no email is
- * needed. Each record is its own document under users/<uid>/records, and
+/* Accounts: a username (or email) and password unlock your data on any device.
+ * Backed by Firebase Authentication and Firestore (free tier). An account made
+ * without an email is stored as <username>@vgclab.example.com behind the scenes;
+ * one with a real email can reset a forgotten password through Firebase's own
+ * reset email, and a username-only account can add an email later. Each record is its own document under users/<uid>/records, and
  * sync only moves what changed since the last sync.
  * Config lives in js/firebase-config.js; with no config, accounts stay off. */
 (function () {
@@ -40,11 +41,15 @@
           const snap = await fs.getDocs(q);
           return snap.docs.map(d => { const x = d.data(); let r = null; try { r = JSON.parse(x.d); } catch (e) { r = null; } return { c: x.c, i: x.i, r, s: x.s ? x.s.toMillis() : 0 }; }).filter(x => x.r);
         },
-        async getRecovery(id) { const x = await fs.getDoc(fs.doc(db, 'recovery', id)); return x.exists() ? x.data() : null; },
-        setRecovery: (id, d) => fs.setDoc(fs.doc(db, 'recovery', id), d),
-        delRecovery: (id) => fs.deleteDoc(fs.doc(db, 'recovery', id)),
-        async getPrivate(uid) { const x = await fs.getDoc(fs.doc(db, 'users', uid, 'private', 'recovery')); return x.exists() ? x.data() : null; },
-        setPrivate: (uid, d) => fs.setDoc(fs.doc(db, 'users', uid, 'private', 'recovery'), d),
+        resetPassword: (email) => auth.sendPasswordResetEmail(au, email),
+        setName: (name) => auth.updateProfile(au.currentUser, { displayName: name }),
+        // Firebase emails a link to the new address; the login email changes only once that link is opened
+        async addEmail(pw, email) {
+          const u = au.currentUser;
+          await auth.reauthenticateWithCredential(u, auth.EmailAuthProvider.credential(u.email, pw));
+          if (!u.displayName) await auth.updateProfile(u, { displayName: u.email.split('@')[0] }); // keep showing the username
+          await auth.verifyBeforeUpdateEmail(u, email);
+        },
         async push(uid, list) {
           for (let k = 0; k < list.length; k += 400) {
             const b = fs.writeBatch(db);
@@ -57,66 +62,8 @@
     return bePromise;
   }
 
-  // ---------- recovery codes ----------
-  // The code never leaves the device. A public doc, named by a hash of username+code,
-  // holds the password encrypted with a random key, and that key encrypted with the code.
-  // Without the code you can't find the doc or unlock it. The random key also sits in the
-  // user's private area, so changing the password keeps the code working.
-  const ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const te = new TextEncoder(), td = new TextDecoder();
-  const b64 = (u8) => btoa(String.fromCharCode(...new Uint8Array(u8)));
-  const unb64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
-  function newCode() {
-    let out = '';
-    while (out.length < 12) for (const b of rand(16)) if (b < 248 && out.length < 12) out += ALPH[b % 31];
-    return out.match(/.{4}/g).join('-');
-  }
-  const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  async function recId(user, code) {
-    const h = await crypto.subtle.digest('SHA-256', te.encode(`vgclab-recovery|${user}|${normCode(code)}`));
-    return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-  async function codeKey(code, salt) {
-    const base = await crypto.subtle.importKey('raw', te.encode(normCode(code)), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  }
-  const rawKey = (k) => crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt']);
-  async function enc(key, bytes) { const iv = rand(12); return { iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)) }; }
-  const dec = async (key, iv, ct) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, unb64(ct)));
-  const codeErr = () => { const e = new Error('bad-code'); e.code = 'bad-code'; return e; };
-
-  async function makeRecovery(be, uid, user, pw) {
-    const code = newCode(), K = rand(32), salt = rand(16);
-    const w = await enc(await codeKey(code, salt), K);
-    const p = await enc(await rawKey(K), te.encode(pw));
-    const id = await recId(user, code);
-    await be.setRecovery(id, { uid, v: 1, salt: b64(salt), wiv: w.iv, wk: w.ct, piv: p.iv, pct: p.ct });
-    const old = await be.getPrivate(uid).catch(() => null);
-    if (old && old.rid && old.rid !== id) await be.delRecovery(old.rid).catch(() => {});
-    await be.setPrivate(uid, { k: b64(K), rid: id });
-    A.hasRecovery = true;
-    return code;
-  }
-  async function rewrapPassword(be, uid, pw, K, id) {
-    if (!K) { const priv = await be.getPrivate(uid); if (!priv) return; K = unb64(priv.k); id = priv.rid; }
-    const rec = await be.getRecovery(id); if (!rec) return;
-    const p = await enc(await rawKey(K), te.encode(pw));
-    await be.setRecovery(id, { ...rec, piv: p.iv, pct: p.ct });
-  }
-  async function recover(be, user, code, newPw) {
-    const id = await recId(user, code);
-    const rec = await be.getRecovery(id); if (!rec) throw codeErr();
-    let K; try { K = await dec(await codeKey(code, unb64(rec.salt)), rec.wiv, rec.wk); } catch (e) { throw codeErr(); }
-    const oldPw = td.decode(await dec(await rawKey(K), rec.piv, rec.pct));
-    let u; try { u = await be.signIn(`${user}@${DOMAIN}`, oldPw); } catch (e) { const x = new Error('stale-recovery'); x.code = 'stale-recovery'; throw x; }
-    await be.changePassword(oldPw, newPw);
-    await rewrapPassword(be, u.uid, newPw, K, id).catch(() => {});
-    return u;
-  }
-
   // ---------- state ----------
-  const A = (VL.account = { user: null, enabled: false, resolved: false, status: 'off', message: '', hasRecovery: null, waiters: [] });
+  const A = (VL.account = { user: null, enabled: false, resolved: false, status: 'off', message: '', waiters: [] });
   // run fn once this device has the account's data (right away with no account). Anything that writes a
   // default (a setting, a "seen" mark) waits for this, so it can't replace the account's real record.
   VL.whenDataReady = function (fn) {
@@ -126,7 +73,9 @@
       setTimeout(wait, 300);
     })();
   };
-  const nameOf = (u) => (u && u.email ? u.email.split('@')[0] : '');
+  const nameOf = (u) => (u ? u.displayName || String(u.email || '').split('@')[0] : '');
+  const hasEmail = (u) => !!(u && u.email && !u.email.endsWith('@' + DOMAIN));
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/, USER = /^[a-z0-9_]{3,20}$/;
   function setStatus(status, message) {
     A.status = status; A.message = message;
     for (const id of ['syncdot', 'syncdot2']) { const el = $(id); if (!el) continue; el.className = 'syncdot ' + (status === 'ok' ? 'ok' : status === 'err' ? 'err' : status === 'busy' ? 'busy' : ''); el.textContent = message; }
@@ -136,10 +85,10 @@
   }
   function friendly(e) {
     const code = String((e && e.code) || e && e.message || e);
-    if (/bad-code/.test(code)) return 'That username and recovery code don\'t match. Check for typos.';
-    if (/stale-recovery/.test(code)) return 'That recovery code is out of date. If you made a newer code, use that one.';
-    if (/email-already-in-use/.test(code)) return 'That username is taken. Pick another, or sign in if it\'s yours.';
-    if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(code)) return 'Wrong username or password.';
+    if (/email-already-in-use/.test(code)) return 'That username or email is already used. Pick another, or sign in if it\'s yours.';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(code)) return 'Wrong username, email or password.';
+    if (/invalid-email|missing-email/.test(code)) return 'Check the email address.';
+    if (/requires-recent-login/.test(code)) return 'For safety, sign out and back in, then try again.';
     if (/weak-password/.test(code)) return 'Use a password with at least 6 characters.';
     if (/too-many-requests/.test(code)) return 'Too many tries. Wait a few minutes and try again.';
     if (/network|unavailable|offline|Failed to fetch/i.test(code)) return 'Couldn\'t reach the server. Check your connection.';
@@ -199,88 +148,78 @@
     }
     if (owner !== user.uid) { ls.del('vgclab-acct-pull-' + user.uid); ls.del('vgclab-acct-full2-' + user.uid); }
     ls.set(OWNER, user.uid);
-    A.user = user; A.hasRecovery = null; A.pulled = false;
+    A.user = user; A.pulled = false;
     hideGate();
     await syncNow();
-    backend().then(be => be.getPrivate(user.uid)).then(p => { if (A.user && A.user.uid === user.uid) { A.hasRecovery = !!p; renderCard(); } }).catch(() => {});
   }
 
   // ---------- sign-in screen ----------
-  let mode = 'in', codePending = false;
+  let mode = 'in';
   function showGate(m) {
     mode = m || mode;
     $('auth').hidden = false;
-    const form = mode !== 'code';
-    $('auth-form').hidden = !form; $('auth-code-view').hidden = form;
-    document.querySelector('.authbox .seg').hidden = !form;
-    $('auth-skip').hidden = !form;
     document.querySelectorAll('[data-authmode]').forEach(b => { const on = b.dataset.authmode === mode; b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-checked', String(on)); });
-    $('auth-confirm-wrap').hidden = !(mode === 'up' || mode === 'reset');
-    $('auth-rcode-wrap').hidden = mode !== 'reset';
-    $('auth-pass-label').textContent = mode === 'reset' ? 'New password' : 'Password';
+    $('auth-user-label').textContent = mode === 'up' ? 'Username' : mode === 'reset' ? 'Email' : 'Username or email';
+    $('auth-user').autocomplete = mode === 'reset' ? 'email' : 'username';
+    $('auth-email-wrap').hidden = mode !== 'up';
+    $('auth-pass-wrap').hidden = mode === 'reset'; $('auth-pass').required = mode !== 'reset';
+    $('auth-confirm-wrap').hidden = mode !== 'up';
     $('auth-pass').autocomplete = mode === 'in' ? 'current-password' : 'new-password';
-    $('auth-go').textContent = mode === 'up' ? 'Create account' : mode === 'reset' ? 'Reset password' : 'Sign in';
+    $('auth-go').textContent = mode === 'up' ? 'Create account' : mode === 'reset' ? 'Send reset link' : 'Sign in';
     $('auth-forgot').hidden = mode === 'up';
     $('auth-forgot').textContent = mode === 'reset' ? 'Back to sign in' : 'Forgot password?';
     $('auth-note').innerHTML = mode === 'up'
-      ? 'Usernames use letters, numbers and underscores. After you sign up you\'ll get a <b>recovery code</b>: it\'s the only way to reset a forgotten password, so keep it somewhere safe.'
-      : mode === 'reset' ? 'Enter your username, the recovery code you saved when you made the account, and a new password.'
+      ? 'Usernames use letters, numbers and underscores. Add an email if you want to be able to <b>reset a forgotten password</b>; with an email you sign in with the email.'
+      : mode === 'reset' ? 'Enter the email on your account and we\'ll send a link to set a new password. Accounts with only a username have no email, so they can\'t be reset.'
       : 'Sign in to load your data on this device.';
     $('auth-err').textContent = '';
-    if (form) setTimeout(() => $('auth-user').focus(), 30);
+    setTimeout(() => $('auth-user').focus(), 30);
   }
-  function showCode(code) {
-    codePending = true;
-    $('auth-code').textContent = code;
-    showGate('code');
-    $('auth-code-done').focus();
-  }
-  function hideGate() { if (!codePending) $('auth').hidden = true; }
+  function hideGate() { $('auth').hidden = true; }
   A.showGate = showGate;
   document.querySelectorAll('[data-authmode]').forEach(b => b.onclick = () => showGate(b.dataset.authmode));
   $('auth-forgot').onclick = () => showGate(mode === 'reset' ? 'in' : 'reset');
-  $('auth-code-copy').onclick = async () => {
-    try { await navigator.clipboard.writeText($('auth-code').textContent); VL.toast && VL.toast('Code copied'); }
-    catch (e) { VL.toast && VL.toast('Copy didn\'t work. Select the code and copy it by hand.'); }
-  };
-  $('auth-code-done').onclick = () => { codePending = false; $('auth-code').textContent = ''; hideGate(); renderCard(); };
   $('auth-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const user = $('auth-user').value.trim().toLowerCase(); const pw = $('auth-pass').value;
+    const name = $('auth-user').value.trim().toLowerCase(); const pw = $('auth-pass').value;
+    const email = $('auth-email').value.trim().toLowerCase();
     const err = (t) => { $('auth-err').textContent = t; };
-    if (!/^[a-z0-9_]{3,20}$/.test(user)) return err('Usernames are 3 to 20 letters, numbers or underscores.');
-    if (mode === 'reset' && normCode($('auth-rcode').value).length !== 12) return err('Recovery codes are 12 letters and numbers, like ABCD-EFGH-JKMN.');
-    if (pw.length < 6) return err('Use a password with at least 6 characters.');
-    if ((mode === 'up' || mode === 'reset') && pw !== $('auth-confirm').value) return err('The passwords don\'t match.');
     const m = mode;
+    if (m === 'reset') {
+      if (!EMAIL.test(name)) return err(name.includes('@') ? 'Check the email address.' : 'Password reset works by email. An account with only a username has no email to send the link to.');
+    } else {
+      if (m === 'up' || !name.includes('@') ? !USER.test(name) : !EMAIL.test(name)) return err(m === 'up' ? 'Usernames are 3 to 20 letters, numbers or underscores.' : 'Enter your username (3 to 20 letters, numbers or underscores) or your email.');
+      if (m === 'up' && email && !EMAIL.test(email)) return err('Check the email address, or leave it empty.');
+      if (pw.length < 6) return err('Use a password with at least 6 characters.');
+      if (m === 'up' && pw !== $('auth-confirm').value) return err('The passwords don\'t match.');
+    }
     $('auth-go').disabled = true; err('');
     try {
       const be = await backend(); if (!be) throw new Error('unavailable');
-      let u, code = null;
+      if (m === 'reset') {
+        await be.resetPassword(name);
+        $('auth-note').textContent = `If ${name} belongs to an account, a reset link is on its way. Check your spam folder too, then sign in with the new password.`;
+        return;
+      }
+      let u;
       if (m === 'up') {
-        u = await be.signUp(`${user}@${DOMAIN}`, pw);
-        codePending = true;
-        try { code = await makeRecovery(be, u.uid, user, pw); } catch (x) { codePending = false; }
-      } else if (m === 'reset') {
-        u = await recover(be, user, $('auth-rcode').value, pw);
+        u = await be.signUp(email || `${name}@${DOMAIN}`, pw);
+        if (email) await be.setName(name).catch(() => {});
       } else {
-        u = await be.signIn(`${user}@${DOMAIN}`, pw);
+        u = await be.signIn(name.includes('@') ? name : `${name}@${DOMAIN}`, pw);
       }
       ls.del(NOACCT);
-      $('auth-pass').value = ''; $('auth-confirm').value = ''; $('auth-rcode').value = '';
+      $('auth-pass').value = ''; $('auth-confirm').value = ''; $('auth-email').value = '';
       await adopt(u);
-      if (code) { showCode(code); VL.toast && VL.toast(`Welcome, ${user}`); }
-      else {
-        hideGate();
-        if (VL.toast) VL.toast(m === 'up' ? 'Account made, but the recovery code couldn\'t be saved. Set one up in Account settings.' : m === 'reset' ? 'Password reset. You\'re signed in.' : `Signed in as ${user}`);
-      }
-    } catch (x) { codePending = false; err(friendly(x)); }
+      hideGate();
+      if (VL.toast) VL.toast(m === 'up' ? `Welcome, ${name}` : `Signed in as ${nameOf(u) || name}`);
+    } catch (x) { err(friendly(x)); }
     finally { $('auth-go').disabled = false; }
   });
   $('auth-skip').onclick = () => { ls.set(NOACCT, '1'); if (!ls.get(OWNER)) ls.set(OWNER, 'local'); hideGate(); };
 
   // ---------- settings card ----------
-  const who = () => (A.enabled ? (A.user ? A.user.uid : '-') : 'off') + '|' + A.hasRecovery;
+  const who = () => (A.enabled ? (A.user ? A.user.uid + '|' + A.user.email : '-') : 'off');
   function renderCard() {
     const el = $('acct-body'); if (!el) return;
     el.dataset.who = who();
@@ -290,14 +229,14 @@
         <div class="row"><button class="btn" data-acct="in">Sign in</button><button class="btn ghost" data-acct="up">Create account</button></div>`;
       return;
     }
-    const rc = A.hasRecovery === null ? '<span class="sub">Checking your recovery code…</span>'
-      : A.hasRecovery ? '<span class="sub">Recovery code: <b style="color:var(--win)">set up</b>. Lost it? Make a new one and the old one stops working.</span>'
-      : '<span class="sub">Recovery code: <b style="color:var(--loss)">not set up</b>. Without one, a forgotten password can\'t be reset.</span>';
+    const em = hasEmail(A.user)
+      ? `<span class="sub">Email: <b>${esc(A.user.email)}</b>. Forgot your password? Use "Forgot password?" on the sign-in screen.</span>`
+      : '<span class="sub">No email on this account, so a forgotten password <b style="color:var(--loss)">can\'t be reset</b>. Add one to fix that.</span>';
     el.innerHTML = `<div class="kv" style="justify-content:space-between"><div><div class="sub">Signed in as</div><div style="font-size:18px;font-weight:600">${esc(nameOf(A.user))}</div></div><span id="acct-status" class="syncdot ${A.status === 'ok' ? 'ok' : A.status === 'err' ? 'err' : A.status === 'busy' ? 'busy' : ''}">${esc(A.message)}</span></div>
       <div class="row"><button class="btn ghost" data-acct="sync">Sync now</button><button class="btn ghost" data-acct="pw">Change password</button><button class="btn ghost" data-acct="out">Sign out</button></div>
       <div id="acct-pw" hidden class="row"><label for="pw-old">Current password<input type="password" id="pw-old" autocomplete="current-password"></label><label for="pw-new">New password<input type="password" id="pw-new" autocomplete="new-password"></label><button class="btn small" data-acct="pwsave" style="height:36px">Save</button></div>
-      <div class="row" style="align-items:center;justify-content:space-between">${rc}${A.hasRecovery === null ? '' : `<button class="btn ghost" data-acct="rc">${A.hasRecovery ? 'Make a new recovery code' : 'Set up a recovery code'}</button>`}</div>
-      <div id="acct-rc" hidden class="row"><label for="rc-pw">Your password<input type="password" id="rc-pw" autocomplete="current-password"></label><button class="btn small" data-acct="rcsave" style="height:36px">Make code</button></div>
+      <div class="row" style="align-items:center;justify-content:space-between">${em}${hasEmail(A.user) ? '' : '<button class="btn ghost" data-acct="em">Add an email</button>'}</div>
+      <div id="acct-em" hidden class="row"><label for="em-new">Email<input type="email" id="em-new" autocomplete="email"></label><label for="em-pw">Your password<input type="password" id="em-pw" autocomplete="current-password"></label><button class="btn small" data-acct="emsave" style="height:36px">Send link</button></div>
       <p class="sub">Signing out removes your data from this device. It stays safe in your account.</p>`;
   }
   document.addEventListener('click', async (e) => {
@@ -306,23 +245,23 @@
     if (k === 'in' || k === 'up') showGate(k);
     if (k === 'sync') syncNow();
     if (k === 'pw') { $('acct-pw').hidden = !$('acct-pw').hidden; }
-    if (k === 'rc') { $('acct-rc').hidden = !$('acct-rc').hidden; if (!$('acct-rc').hidden) $('rc-pw').focus(); }
+    if (k === 'em') { $('acct-em').hidden = !$('acct-em').hidden; if (!$('acct-em').hidden) $('em-new').focus(); }
     if (k === 'pwsave') {
       const np = $('pw-new').value; if (np.length < 6) { VL.toast('Use at least 6 characters'); return; }
       try {
         const be = await backend(); await be.changePassword($('pw-old').value, np);
-        await rewrapPassword(be, A.user.uid, np).catch(() => {});
         VL.toast('Password changed'); $('acct-pw').hidden = true; $('pw-old').value = ''; $('pw-new').value = '';
       } catch (err) { VL.toast(friendly(err)); }
     }
-    if (k === 'rcsave') {
-      const pw = $('rc-pw').value; if (!pw) { VL.toast('Enter your password'); return; }
+    if (k === 'emsave') {
+      const email = $('em-new').value.trim().toLowerCase(), pw = $('em-pw').value;
+      if (!EMAIL.test(email)) { VL.toast('Check the email address'); return; }
+      if (!pw) { VL.toast('Enter your password'); return; }
       b.disabled = true;
       try {
-        const be = await backend();
-        await be.signIn(A.user.email, pw); // proves the password is right before it's stored
-        const code = await makeRecovery(be, A.user.uid, nameOf(A.user), pw);
-        $('rc-pw').value = ''; renderCard(); showCode(code);
+        const be = await backend(); await be.addEmail(pw, email);
+        $('em-pw').value = ''; $('acct-em').hidden = true;
+        VL.toast(`Link sent to ${email}. Open it to confirm; after that, sign in with ${email} instead of your username.`);
       } catch (err) { VL.toast(friendly(err)); }
       finally { b.disabled = false; }
     }
@@ -331,7 +270,7 @@
         await syncNow().catch(() => {});
         const be = await backend(); await be.signOut();
         const was = A.user && A.user.uid;
-        A.user = null; A.hasRecovery = null; await VL.store.clearAll(); ls.set(OWNER, 'local');
+        A.user = null; await VL.store.clearAll(); ls.set(OWNER, 'local');
         if (was) { ls.del('vgclab-acct-pull-' + was); ls.del('vgclab-acct-push-' + was); ls.del('vgclab-acct-full2-' + was); }
         setStatus('off', 'Not signed in'); showGate('in');
       });
