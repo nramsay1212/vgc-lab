@@ -12,28 +12,38 @@ on:
     - cron: '23 10 * * *'
   workflow_dispatch:
 
+# Third-party code (Pokémon Showdown's npm packages, the @smogon/calc package and
+# Playwright) only runs in jobs whose token can read the repository and nothing
+# more: "refresh" and "check". The job that can push and the one that can publish
+# run only this repository's own scripts. Actions are pinned to full commit SHAs
+# (the tag each one was taken from is in the comment).
 permissions:
-  contents: write
-  pages: write
-  id-token: write
-  actions: write
+  contents: read
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # Read-only: pulls new Pokémon data, usage stats, the calculator engine, sprites and
+  # tournament teams, and hands the changed files to the next job as an artifact.
+  refresh:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+    outputs:
+      dex: ${{ steps.dex.outcome }}
+      meta: ${{ steps.meta.outcome }}
+      archive: ${{ steps.archive.outcome }}
+      calc: ${{ steps.calc.outcome }}
+      sprites: ${{ steps.sprites.outcome }}
+      teams: ${{ steps.teams.outcome }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 200
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -96,6 +106,58 @@ jobs:
         continue-on-error: true
         run: node scripts/build-teams.js
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: refreshed-data
+          path: |
+            data/
+            vendor/smogon-calc/
+          retention-days: 1
+
+  # Can push: takes the refreshed files, adds videos and news, saves the data
+  # and stamps the version. Runs only this repository's scripts, no npm install.
+  # The refresh artifact is untrusted (third-party code ran where it was made), so
+  # only expected data files are taken from it, and file names never become code.
+  build:
+    needs: refresh
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 200
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: refreshed-data
+          path: ${{ runner.temp }}/refreshed
+
+      # copy in only regular files at expected paths: data/**.json (one folder deep) and the
+      # three calculator files. Anything else (scripts, workflow files, links, odd names) is ignored.
+      - name: Take the refreshed data files
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path"); const src = process.argv[1];
+            const ok = /^(data\/([a-z0-9_-]+\/)?[A-Za-z0-9_.-]+\.json|vendor\/smogon-calc\/(calc\.min\.js|data\.min\.js|VERSION))$/;
+            let n = 0; const ignored = [];
+            (function walk(d) {
+              for (const e of fs.readdirSync(path.join(src, d), { withFileTypes: true })) {
+                const r = d ? d + "/" + e.name : e.name;
+                if (e.isDirectory()) walk(r);
+                else if (e.isFile() && ok.test(r)) { fs.mkdirSync(path.dirname(r), { recursive: true }); fs.copyFileSync(path.join(src, r), r); n++; }
+                else ignored.push(r);
+              }
+            })("");
+            console.log(`Took ${n} files`); if (ignored.length) console.log("Ignored:", JSON.stringify(ignored.slice(0, 50)));
+          ' "$RUNNER_TEMP/refreshed"
+
       - name: Refresh videos
         id: videos
         continue-on-error: true
@@ -114,18 +176,20 @@ jobs:
         run: |
           for f in data/dex.json data/meta.json data/sprites.json data/teams.json data/news.json data/videos.json data/movetext.json data/meta/*.json data/teams/*.json; do
             [ -e "$f" ] || continue
-            node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || { echo "$f is broken, restoring the last good copy"; git checkout -- "$f" 2>/dev/null || rm -f "$f"; }
+            node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" "$f" || { echo "$f is broken, restoring the last good copy"; git checkout -- "$f" 2>/dev/null || rm -f "$f"; }
           done
           node -e "const d=require('./data/dex.json'); if (!(d.species.length > 1000 && d.formats.length > 10 && Object.keys(d.moves).length > 500)) { console.error('dex.json looks incomplete'); process.exit(1); }" || git checkout -- data/dex.json data/learnsets
 
       - name: Save new data
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -n "$(git status --porcelain data vendor)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add data vendor
             git commit -m "Daily update: Pokémon data, usage stats, sprites, teams and news"
-            git push || echo "Could not save this time (someone pushed at the same moment). The next run will."
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}" || echo "Could not save this time (someone pushed at the same moment). The next run will."
           else
             echo "Nothing changed"
           fi
@@ -152,31 +216,59 @@ jobs:
             checked="$(node -e "try{const j=JSON.parse(process.argv[1]);process.stdout.write(j.checked||'')}catch(e){}" "$prev")"
             problems="$(node -e "try{const j=JSON.parse(process.argv[1]);process.stdout.write((j.problems||[]).join('|'))}catch(e){}" "$prev")"
           else
-            [ "${{ steps.dex.outcome }}" = "failure" ] && problems="$problems|Pokémon data"
-            [ "${{ steps.meta.outcome }}" = "failure" ] && problems="$problems|usage stats"
-            [ "${{ steps.archive.outcome }}" = "failure" ] && problems="$problems|older usage stats"
-            [ "${{ steps.calc.outcome }}" = "failure" ] && problems="$problems|damage calculator"
-            [ "${{ steps.sprites.outcome }}" = "failure" ] && problems="$problems|sprites"
-            [ "${{ steps.teams.outcome }}" = "failure" ] && problems="$problems|tournament teams"
+            [ "${{ needs.refresh.outputs.dex }}" = "failure" ] && problems="$problems|Pokémon data"
+            [ "${{ needs.refresh.outputs.meta }}" = "failure" ] && problems="$problems|usage stats"
+            [ "${{ needs.refresh.outputs.archive }}" = "failure" ] && problems="$problems|older usage stats"
+            [ "${{ needs.refresh.outputs.calc }}" = "failure" ] && problems="$problems|damage calculator"
+            [ "${{ needs.refresh.outputs.sprites }}" = "failure" ] && problems="$problems|sprites"
+            [ "${{ needs.refresh.outputs.teams }}" = "failure" ] && problems="$problems|tournament teams"
           fi
           [ "${{ steps.news.outcome }}" = "failure" ] && problems="$problems|news"
           [ "${{ steps.videos.outcome }}" = "failure" ] && problems="$problems|videos"
           node -e "const [v,now,checked,p]=process.argv.slice(1);require('fs').writeFileSync('data/status.json',JSON.stringify({version:v,published:now,checked:checked||null,problems:[...new Set(p.split('|').filter(Boolean))]}))" "$v" "$now" "$checked" "$problems"
           cat data/status.json
 
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: .
+
+  # Read-only: installs Playwright and opens the exact files about to be published.
+  # If anything is broken, this fails and nothing is published: the site keeps its last good version.
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: github-pages
+          path: site
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
       # Automatic checks: a real browser opens every page and runs the main flows (tests/check.mjs).
-      # If anything is broken, this step fails and nothing is published: the site keeps its last good version.
       - name: Check the app works
+        working-directory: site
         run: |
+          tar -xf artifact.tar && rm artifact.tar
           npm install --no-save --no-package-lock playwright@1.63.0
           npx playwright install --with-deps chromium
           node tests/check.mjs
 
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: .
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
