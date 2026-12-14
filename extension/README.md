@@ -15,9 +15,10 @@ VGC Lab logs it as a climb game, tagged with the saved team that matches your si
 ## Use
 
 - Play a ladder game on play.pokemonshowdown.com. When it ends, the extension waits a few seconds for the rating change, then sends the game.
-- VGC Lab updates the tab you already have open, or opens one in the background. You stay on Showdown.
+- VGC Lab updates the tab you already have open, or opens one in the background. You stay on Showdown. The game itself stays inside the extension until that tab collects it, so battle logs don't end up in the address bar or your browser history.
+- When you next look at the VGC Lab tab, it asks **Save this game?** Press **Save** to add it to your log.
 - The extension's icon shows a green W or a red L for a few seconds when a game is sent.
-- Right after, a box on Showdown asks what style their team was, what went wrong (losses only), and which of your Pokémon stayed in the back if one you brought never came in. Press **Save to VGC Lab** and the answers go into that same game. **Skip** or × closes it; the game is already saved either way.
+- Right after, a box on Showdown asks what style their team was, what went wrong (losses only), and which of your Pokémon stayed in the back if one you brought never came in. Press **Save to VGC Lab** and the answers go into that same game. **Skip** or × closes it; the game is sent to VGC Lab either way.
 
 ## Settings (click the icon)
 

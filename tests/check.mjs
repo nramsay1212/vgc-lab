@@ -156,6 +156,11 @@ await check('Game from the Showdown extension', async (page) => {
   const g4 = await page.evaluate(() => VL.store.listAll('games').find(g => g.battle === 'gen9ou-97'));
   expect(g4 && g4.fmt === 'custom:Gen 9 OU' && g4.style === 'singles', 'a Gen 9 OU game was not filed under its own format');
   expect(g3 && g3.set === 'bo3-gen9championsvgc2026regmcbo3-55' && g3.setGame === 2 && g3.fmt === 'gen9championsvgc2026regmc', 'a best-of-3 game did not join its set');
+  // the extension's way: only a key in the address, the game handed over by its lab.js (faked here)
+  const h6 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9championsvgc2026regmc-95', me: 'TestPlayer', log: l })), LOG());
+  await page.evaluate((x) => window.addEventListener('message', (ev) => { const d = ev.data; if (d && d.source === 'vgclab-page' && d.key === 'k1') window.postMessage({ source: 'vgclab-ext', type: 'game', key: d.key, hash: x }, location.origin); }), h6);
+  await page.evaluate(() => { location.hash = 'import=ext.k1'; }); await page.click('#ai-save'); await page.waitForTimeout(800);
+  expect(await page.evaluate(() => !!VL.store.listAll('games').find(g => g.battle === 'gen9championsvgc2026regmc-95')), 'a game handed over by the extension was not saved');
   // a link nobody confirms saves nothing, and a link that unpacks to something huge isn't read
   const before = await page.evaluate(() => VL.store.listAll('games').length);
   const h5 = await page.evaluate(async (l) => 'sd1.' + await VL.autoimport.deflate(JSON.stringify({ v: 1, id: 'gen9championsvgc2026regmc-96', me: 'TestPlayer', log: l })), LOG());

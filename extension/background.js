@@ -115,9 +115,14 @@ async function pack(obj) {
 
 // one game at a time, with a short gap, so two quick games can't trip over each other
 let queue = Promise.resolve();
+// The game itself never goes in the address (where it would sit in browser history and synced
+// history): it waits in this extension's session storage, the address only names it, and
+// lab.js, which runs on the VGC Lab page, collects it from here once.
 function openLab(hash) {
   queue = queue.then(async () => {
-    const url = LAB + '#import=' + hash;
+    const key = crypto.randomUUID();
+    await chrome.storage.session.set({ ['game-' + key]: hash });
+    const url = LAB + '#import=ext.' + key;
     const tabs = await chrome.tabs.query({ url: LAB + '*' });
     // update the VGC Lab tab you already have, in the background, so you stay on Showdown
     if (tabs.length) await chrome.tabs.update(tabs[0].id, { url });
@@ -234,6 +239,12 @@ async function onDetails(msg) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  // lab.js on the VGC Lab page asks for a game it was pointed to; each game can be collected once
+  if (msg && msg.type === 'get-game' && sender.tab && String(sender.url || '').startsWith(LAB) && /^[0-9a-f-]{36}$/.test(String(msg.key))) {
+    const k = 'game-' + msg.key;
+    chrome.storage.session.get(k).then(async (got) => { await chrome.storage.session.remove(k); reply({ hash: got[k] || null }); }).catch(() => reply({ hash: null }));
+    return true;
+  }
   const fromSD = sender.tab && /^https:\/\/play\.pokemonshowdown\.com\//.test(sender.url || sender.tab.url || '');
   if (msg && msg.type === 'battle-end' && fromSD) { onBattle(msg, reply).catch(() => reply(null)); return true; }
   if (msg && msg.type === 'details' && fromSD) { onDetails(msg).then(reply).catch(() => reply({ ok: false })); return true; }

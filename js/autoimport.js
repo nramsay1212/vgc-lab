@@ -1,6 +1,7 @@
 /* Automatic import from the VGC Lab Showdown extension.
  * The extension opens this page with the game in the address:
- *   #import=sd1.<battle log, compressed>   (what the extension sends: the log read from the battle page)
+ *   #import=ext.<key>   (what the extension sends: the game waits in the extension, which hands it over)
+ *   #import=sd1.<battle log, compressed>   (what older versions of the extension sent)
  *   #import=https://replay.pokemonshowdown.com/<replay>   (any replay link works too)
  * The game is saved as a climb game, tagged with the saved team that matches your six,
  * and the address goes back to the page you were on. The battle log is kept with the
@@ -214,6 +215,20 @@
   }
 
   // ---------- the address ----------
+  // #import=ext.<key>: the Showdown extension keeps the game itself and its lab.js, which runs on this
+  // page, hands it over when asked, so battle logs never sit in the address or the browser history
+  function fromExtension(key) {
+    return new Promise((resolve) => {
+      const done = (v) => { clearTimeout(t); window.removeEventListener('message', on); resolve(v); };
+      const t = setTimeout(() => done(null), 5000);
+      function on(ev) {
+        const d = ev.data;
+        if (ev.source === window && ev.origin === location.origin && d && d.source === 'vgclab-ext' && d.type === 'game' && d.key === key) done(typeof d.hash === 'string' ? d.hash : null);
+      }
+      window.addEventListener('message', on);
+      window.postMessage({ source: 'vgclab-page', type: 'get-game', key }, location.origin);
+    });
+  }
   let chain = Promise.resolve();
   function handle(oldHash) {
     const h = location.hash; if (!h.startsWith('#import=')) return;
@@ -223,9 +238,11 @@
     if (oldHash === null) location.hash = back.slice(1); else history.replaceState(null, '', location.pathname + location.search + back);
     chain = chain.then(async () => {
       try {
-        let res;
-        if (raw.startsWith('sd1.')) {
-          const p = JSON.parse(await inflate(raw.slice(4)));
+        let res, src = raw;
+        if (raw.startsWith('ext.')) src = await fromExtension(raw.slice(4)) || '';
+        if (raw.startsWith('ext.') && !src.startsWith('sd1.')) res = { msg: 'Couldn\'t get that game from the extension. Send it again from the extension\'s menu.' };
+        else if (src.startsWith('sd1.')) {
+          const p = JSON.parse(await inflate(src.slice(4)));
           res = await importGame({ log: p.log, me: p.me, bid: battleId(p.id), extra: p.extra, set: p.set });
         } else {
           let url = decodeURIComponent(raw).replace(/[?#].*$/, '').replace(/\.(json|log)$/, '');
